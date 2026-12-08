@@ -36,6 +36,8 @@ class PlayerAnimator {
     this.from = new PoseBuffer()
     this.output = new PoseBuffer()
     this.scratch = new PoseBuffer()
+    this.held = new PoseBuffer()
+    this.mixed = new PoseBuffer()
     this.state = 'idle'
     this.stateTime = 0
     this.blendTime = 0
@@ -52,14 +54,19 @@ class PlayerAnimator {
     this.root.position.y = 0
   }
 
-  // input: { grounded, speed, verticalVelocity, turn (-1..1) }
+  // input: { grounded, speed, verticalVelocity, turn (-1..1), pose?, poseWeight? }
+  // `pose` (a { Bone: {x, y, z} } definition) is laid over the locomotion by poseWeight.
   update(dt, input) {
     if (!(dt > 0)) return
     this.stateTime += dt
     this.resolveState(dt, input)
     this.writePose(dt, input)
     this.blend(dt)
-    this.rig.applyPose(this.output)
+    if (input.pose) {
+      this.held.applyDefinition(input.pose)
+      this.mixed.lerpBetween(this.output, this.held, input.poseWeight ?? 1)
+      this.rig.applyPose(this.mixed)
+    } else this.rig.applyPose(this.output)
     this.applyVisual(dt, input)
   }
 

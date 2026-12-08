@@ -29,6 +29,10 @@ const curve = new CatmullRomCurve3([
   new Vector3(0, 10.4, -4.2),
 ])
 const { frames } = sampleFrames(curve, 36)
+// For the ride (padRide.js): the chute's centreline, and how far the pad's centre is from the
+// slide's origin along +Z.
+export const slideCurve = curve
+export const PAD_AHEAD = 9
 const channel = [
   [-W / 2 - T, WALL],
   [-W / 2, WALL],
@@ -182,7 +186,7 @@ export function buildTraining(scene) {
     }
     refreshSign()
 
-    const p = { def, x, y, z: z + 9, padMat, refreshSign, glow: 0, wtex }
+    const p = { def, x, y, z: z + PAD_AHEAD, padMat, refreshSign, glow: 0, wtex }
     pads.push(p)
     if (def.price) {
       register({

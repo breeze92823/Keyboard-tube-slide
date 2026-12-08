@@ -544,6 +544,28 @@ export function trainTick(combo = 0, tap = false) {
   if (tap) burst({ t, f: vary(3800, 0.1), q: 1.4, d: 0.01, gain: 0.08 })
 }
 
+// The training ride (padRide.js), every few seconds, so all three stay soft.
+// The jet pushing the tube up the chute: rushing water rising in pitch, bubbles in it.
+export function padJet() {
+  if (!limit('pjet', 500) || !voice(0.9, 2)) return
+  const t = now()
+  burst({ t, noise: 'pink', f: 350, f2: 2200, q: 1.1, a: 0.2, d: 0.6, gain: 0.18 })
+  tone({ t, f: 130, f2: 390, a: 0.1, d: 0.7, gain: 0.05 })
+  bubbles({ t, n: COARSE_POINTER ? 8 : 16, dur: 0.8, f0: 500, f1: 2400, gain: 0.045 })
+}
+// Dropping off the top: a slide whistle swooping down over the hiss of the water.
+export function padWhee() {
+  if (!limit('pwhee', 500) || !voice(1.1, 2)) return
+  const t = now()
+  tone({ t, type: 'triangle', f: 980, f2: 330, a: 0.06, d: 0.9, gain: 0.07, verb: 0.15 })
+  tone({ t, f: 1960, f2: 660, a: 0.06, d: 0.7, gain: 0.018 })
+  burst({ t, noise: 'pink', type: 'highpass', f: 900, f2: 3200, q: 0.6, a: 0.35, d: 0.75, gain: 0.14 })
+}
+// Back onto the pad.
+export function padSplash() {
+  if (limit('psplash', 500)) splash(0.7)
+}
+
 // Into the lane: rushing air and water past the ears.
 export function whoosh() {
   if (!voice(1.2, 3)) return

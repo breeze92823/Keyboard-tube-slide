@@ -1,10 +1,10 @@
 import { ACESFilmicToneMapping, Clock, Group, PCFSoftShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three'
 import { AUDIO, CAMERA, ECON, graphicsPreset, RENDER, AREAS } from './config.js'
 import * as bloxity from './bloxity.js'
-import { install as installInput, onAnyKey, onKey } from './input.js'
+import { install as installInput, onAnyKey, onKey, releaseLock, setCursorNeeded } from './input.js'
 import { installTouch } from './touch.js'
 import { createPlayerBody, interpolate as interpolatePlayer, player, resetPlayer, respawn } from './player.js'
-import { setCameraSensitivity, syncYawToPlayer, update as updateCamera } from './camera.js'
+import { setCameraSensitivity, setRideView, syncYawToPlayer, update as updateCamera } from './camera.js'
 import { onModeChanged, toggleMode } from './modes.js'
 import { bodyCount, initPhysics, stepPhysics } from './physics.js'
 import { createLighting } from './lighting.js'
@@ -18,10 +18,12 @@ import { inputState } from './input.js'
 import { disposeAnimator, makeAnimator } from './avatar/animator.js'
 import { buildHub, surfaceAt } from './hub.js'
 import { buildTraining } from './training.js'
+import { createPadRide } from './padRide.js'
 import { buildTubeShop } from './tubeShop.js'
 import { buildEggs } from './eggs.js'
 import { createWorlds } from './worlds.js'
 import { createIntro } from './intro.js'
+import { createOffline } from './offline.js'
 import { createFollowers } from './follow.js'
 import { createGoldenKey } from './goldenKey.js'
 import { installFx, updateFx, burst3d } from './fx3d.js'
@@ -92,7 +94,8 @@ renderer.shadowMap.type = PCFSoftShadowMap
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, preset.dpr))
 document.body.appendChild(renderer.domElement)
 installThumbs(renderer)
-installInput(() => closeTopWindow() || bloxity.showMenu(), renderer.domElement) // Esc: close a window, else the portal menu
+// Esc with the cursor free: close a window, else the portal menu (never on the press that freed it).
+installInput((justReleased) => closeTopWindow() || justReleased || bloxity.showMenu(), renderer.domElement)
 installAudio()
 
 const scene = new Scene()
@@ -121,6 +124,7 @@ bloxity.loadingStep('Building the park')
 installFx(scene)
 const hub = buildHub(scene)
 const training = buildTraining(scene)
+const ride = createPadRide(scene)
 const tubeShop = buildTubeShop(scene)
 const eggs = buildEggs(scene)
 const worlds = createWorlds(scene)
@@ -207,6 +211,8 @@ function reportScreen() {
 const followers = createFollowers(scene, playerGroup)
 // The first-join cutscene (started below, once the save is known).
 const intro = createIntro({ scene, camera, worlds, playerGroup })
+// "Welcome Back!": offline rewards, shown once nothing else owns the screen.
+const offline = createOffline({ busy: () => intro.active() || lane.isRunning() || anyWindowOpen() || hatching() || shownLoading })
 buildHud()
 worlds.mountHud()
 const goldenKey = createGoldenKey(scene, showBanner)
@@ -252,7 +258,7 @@ let gains = 0
 let stoppedPad = null // the pad Stop stepped off (ignored until the player leaves it)
 // The player's head on screen (gains pop out of it), or null off screen.
 function headPoint() {
-  const p = player.renderPosition
+  const p = playerGroup.position // the drawn body, up on the slide
   return toScreen(p.x, p.y + 2.4, p.z)
 }
 function gain(share, tap) {
@@ -261,7 +267,7 @@ function gain(share, tap) {
   combo++
   comboT = 1.2
   sfx.trainTick(combo, tap)
-  const p = player.renderPosition
+  const p = playerGroup.position
   const s = headPoint()
   if (s) {
     trainUi.gainPop(s[0], s[1], `+${short(n)}`, tap ? 'tap' : 'tick')
@@ -274,6 +280,7 @@ function tap(auto = false) {
   const now = performance.now() / 1000
   if (!auto && now - lastTap < ECON.tapCooldown) return
   lastTap = now
+  ride.boost()
   gain(ECON.tapBonus, true)
 }
 // A click bubble popped at screen (x, y): a burst of slide worth mult x a few ticks,
@@ -285,7 +292,8 @@ function bubbleGain(def, x, y) {
   trainUi.gainPop(x, y + 40, `+${short(n)}`, 'bonus')
   const icons = def.mult >= 20 ? 10 : def.mult >= 3 ? 6 : 4
   for (let i = 0; i < icons; i++) trainUi.fly(x, y, i * 55)
-  const p = player.renderPosition
+  const p = playerGroup.position
+  ride.boost()
   burst3d(p.x, p.y + 1.2, p.z, { n: def.mult >= 20 ? 40 : 16, colors: def.colors, speed: [2, 6], up: 4, life: [0.5, 1], size: [0.3, 0.55] })
 }
 const trainUi = createTrainUi({
@@ -307,6 +315,10 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'mouse') tap()
   else if (pad) tap()
 })
+
+// Training bubbles, hatching, windows and the intro are clicked: the cursor stays free for them.
+const cursorNeeded = () => !!pad || anyWindowOpen() || hatching() || intro.active()
+setCursorNeeded(cursorNeeded)
 
 function updateTraining(dt) {
   comboT -= dt
@@ -340,7 +352,7 @@ function updateTraining(dt) {
 
 // --- Multiplayer -----------------------------------------------------------------------------
 // What the others see of this player, and the others themselves.
-const others = createRemotePlayers(scene)
+const others = createRemotePlayers(scene, training.padAt)
 const forward = new Vector3()
 const cm = (v) => Math.round(v * 100) / 100
 const slidePose = () => {
@@ -390,12 +402,32 @@ renderer.setAnimationLoop(() => {
   const p = player.renderPosition
   const speed = running ? lane.speed() : Math.hypot(player.velocity.x, player.velocity.z)
   playerGroup.position.set(p.x, p.y, p.z)
-  playerGroup.rotation.y = player.facing
-  const sitting = running || !!pad
-  // Riding: the body leans back into the tube; on a pad it bounces with every gain.
-  avatarHolder.rotation.x += ((running ? -0.35 : 0) - avatarHolder.rotation.x) * Math.min(1, dt * 8)
-  avatarHolder.position.y = pad ? Math.abs(Math.sin(t * 7)) * 0.12 : 0
-  animator?.update(dt, { grounded: running ? true : player.grounded, speed: sitting ? 0 : speed, verticalVelocity: running ? 0 : player.velocity.y, turn: 0 })
+  playerGroup.rotation.set(0, player.facing, 0, 'YXZ')
+  updateTraining(dt)
+  if (cursorNeeded()) releaseLock()
+  // On a pad the drawn body rides the slide above it (padRide.js).
+  if (running || intro.active()) ride.reset()
+  const event = ride.update(dt, pad, p)
+  if (event === 'jet') sfx.padJet()
+  else if (event === 'drop') {
+    sfx.padWhee()
+    const s = headPoint()
+    if (s) trainUi.shout(s[0], s[1] - 50, 'WHEEE!')
+  } else if (event === 'splash') {
+    sfx.padSplash()
+    const s = headPoint()
+    if (s) trainUi.shout(s[0], s[1] - 50, 'SPLASH!')
+  }
+  const riding = ride.weight > 0
+  const sitting = running || riding
+  // Riding the Slide Zone: the body leans back into the tube.
+  if (riding) ride.apply(playerGroup, avatarHolder, player.facing)
+  else {
+    avatarHolder.rotation.x += ((running ? -0.35 : 0) - avatarHolder.rotation.x) * Math.min(1, dt * 8)
+    avatarHolder.position.y = 0
+  }
+  setRideView(ride.offset, ride.phase)
+  animator?.update(dt, { grounded: sitting ? true : player.grounded, speed: sitting ? 0 : speed, verticalVelocity: sitting ? 0 : player.velocity.y, turn: 0, pose: riding ? ride.pose : null, poseWeight: ride.weight })
   // An emote ends as soon as the player does something else.
   if (emote && (running || pad || !player.grounded || inputState.move.x || inputState.move.z || !emotes.playing())) {
     emote = ''
@@ -405,7 +437,6 @@ renderer.setAnimationLoop(() => {
   followBones(avatar)
   reportScreen()
 
-  updateTraining(dt)
   updateCamera(camera, dt)
   hub.update(dt, t)
   training.update(dt, t, pad)
@@ -414,7 +445,8 @@ renderer.setAnimationLoop(() => {
   eggs.update(dt, t, p.x, p.z, busy || running)
   worlds.update(dt, t, !busy && !pad && !intro.active())
   intro.update(dt, t)
-  followers.update(dt, t, { speed, running, training: !!pad })
+  offline.update()
+  followers.update(dt, t, { speed, running, training: riding, home: p })
   others.update(dt, t, camera.position)
   if (running) lane.showRivals(others.riders(lane.wi))
   goldenKey.update(dt, t, p.x, p.z, running)
@@ -458,6 +490,7 @@ window.addEventListener('beforeunload', bloxity.teardown)
   const known = net.hydrated || !hasServer() || waited > 5000
   if (!known || shownLoading) return setTimeout(() => waitForSave(waited + 250), 250)
   if (!S.introSeen) intro.start()
+  offline.saveKnown()
 })()
 on('rebirth', () => burst3d(player.position.x, 2, player.position.z, { n: 120, colors: ['#ff4fd8', '#ffffff', '#ffe14a', '#5fe8ff'], speed: [4, 12], up: 8, life: [1, 1.8], kind: 'confetti', gravity: 6, drag: 1.2 }))
 
@@ -466,6 +499,6 @@ if (import.meta.env.DEV) {
     resetPlayer({ x, y, z }, facing)
     syncYawToPlayer()
   }
-  window.__game = { others, player, scene, renderer, camera, postfx, bodies: bodyCount, toggleMode, teleport, S, get lane() { return worlds.lane() }, worlds, intro, net }
+  window.__game = { others, player, scene, renderer, camera, postfx, bodies: bodyCount, toggleMode, teleport, S, get lane() { return worlds.lane() }, worlds, intro, offline, net }
 }
 void E

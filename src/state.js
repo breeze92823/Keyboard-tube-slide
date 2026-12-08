@@ -4,7 +4,7 @@
 // Every purchase spends Wins (there is no premium currency in this game).
 import {
   BEST_PET, CRATE_TUBES, DAILY, ECON, EGGS, GAME_SETTINGS, GIFTS, PASS, PET_INVENTORY, PET_SLOT_PRICES, PET_SLOTS, PETS, REWARD, SHOP, SLIDES,
-  TRAILS, TUBE_CRATES, TUBES, WORLDS,
+  TRAILS, TUBE_CRATES, TUBES, WORLDS, OFFLINE,
 } from './config.js'
 
 const fresh = () => ({
@@ -55,11 +55,15 @@ const SAVED = [
   'passes', 'discovered', 'pets', 'nextUid', 'petSlotsBought', 'bonusSlots', 'galaxySold', 'bestSold', 'giftTime', 'giftsClaimed', 'rewardAt',
   'playtime', 'bestDistance', 'runs', 'autoslide', 'settings', 'worldBest', 'worldsUnlocked', 'reached', 'introSeen',
 ]
-// The browser save also keeps the local daily calendar (the server owns it otherwise).
+// The browser save also keeps the local daily calendar and when it was written (offline rewards
+// for guests; the server keeps both otherwise).
 export function snapshot(local = false) {
   const out = { v: 2 }
   for (const k of SAVED) out[k] = S[k]
-  if (local) out.dailyLocal = S.dailyLocal
+  if (local) {
+    out.dailyLocal = S.dailyLocal
+    out.seenAt = Date.now()
+  }
   return JSON.parse(JSON.stringify(out))
 }
 // Loads a save (a server doc or the browser save; null = a fresh player) over the current state.
@@ -638,6 +642,20 @@ export function markIntroSeen() {
   if (S.introSeen) return
   S.introSeen = true
   emit('intro')
+}
+
+// --- Offline rewards ------------------------------------------------------------------------------
+// What `seconds` away are worth (OFFLINE): Slide from the best open training slide, Wins from the
+// best run in any open world, an egg after a long break. Scales with the player, like everything.
+export function offlineReward(seconds) {
+  const s = Math.min(seconds, OFFLINE.maxHours * 3600)
+  const pad = bestSlide()?.mult ?? 1
+  const slide = Math.round((s / ECON.trainEvery) * gainPerTick(pad) * OFFLINE.slideShare)
+  let run = 0
+  for (let i = 0; i < Math.min(S.worldsUnlocked, WORLDS.length); i++) run = Math.max(run, WORLDS[i].winsPerM * bestIn(i) * winsMultiplier())
+  const wins = Math.max(Math.round(s / 60), Math.round((s / OFFLINE.runEvery) * run * OFFLINE.winsShare))
+  const egg = s >= OFFLINE.eggAfter ? (S.worldsUnlocked > 1 ? 'rainbow' : S.bestDistance >= 2300 ? 'rare' : S.bestDistance >= 880 ? 'uncommon' : 'common') : null
+  return { seconds: s, slide, wins, egg }
 }
 
 // The lane: a finished run pays out (wi: the world it was in).

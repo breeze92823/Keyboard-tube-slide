@@ -30,6 +30,20 @@ let zoomEased = CAMERA.distance
 let rush = 0 // eased 0..1 sprint factor
 let clearance = 1 // 0..1 of the boom the walls allow, eased back out
 
+// The training ride (padRide.js) moves the drawn body away from the player: the view leans after it,
+// widens on the way down and jolts on the splash (the FOV Shake setting).
+const rideAt = { x: 0, y: 0, z: 0 }
+let rideKick = 0
+let shake = 0
+let ridePhase = ''
+export function setRideView(offset, phase) {
+  rideAt.x = offset.x
+  rideAt.y = offset.y
+  rideAt.z = offset.z
+  if (phase === 'splash' && ridePhase !== 'splash') shake = 0.22
+  ridePhase = phase
+}
+
 export const getYaw = () => state.yaw
 export const getPitch = () => state.pitch
 
@@ -109,7 +123,9 @@ export function update(camera, dt) {
   const speed = Math.hypot(player.velocity.x, player.velocity.z)
   const targetRush = clamp((speed - PHYSICS.walkSpeed) / (PHYSICS.sprintSpeed - PHYSICS.walkSpeed), 0, 1)
   rush += (targetRush - rush) * (1 - Math.exp(-CAMERA.speedEase * dt))
-  const fov = CAMERA.fov + (setting('fovShake') ? CAMERA.speedFov * rush : 0)
+  rideKick += ((ridePhase === 'drop' ? 9 : 0) - rideKick) * (1 - Math.exp(-6 * dt))
+  shake *= Math.exp(-9 * dt)
+  const fov = CAMERA.fov + (setting('fovShake') ? CAMERA.speedFov * rush + rideKick : 0)
   if (Math.abs(camera.fov - fov) > 0.01) {
     camera.fov = fov
     camera.updateProjectionMatrix()
@@ -118,17 +134,20 @@ export function update(camera, dt) {
   if (fp) {
     const eyeY = followed.y + player.dims.height * CAMERA.eyeHeight
     const cp = Math.cos(state.pitch)
-    camera.position.set(followed.x, eyeY, followed.z)
-    camera.lookAt(followed.x - Math.sin(state.yaw) * cp, eyeY - Math.sin(state.pitch), followed.z - Math.cos(state.yaw) * cp)
+    const x = followed.x + rideAt.x
+    const y = eyeY + rideAt.y
+    const z = followed.z + rideAt.z
+    camera.position.set(x, y, z)
+    camera.lookAt(x - Math.sin(state.yaw) * cp, y - Math.sin(state.pitch), z - Math.cos(state.yaw) * cp)
     return
   }
 
   zoomEased += (zoomTarget - zoomEased) * (1 - Math.exp(-CAMERA.zoomEase * dt))
   const distance = Math.max(1, zoomEased)
 
-  look.x = followed.x
-  look.y = followed.y + player.dims.height * CAMERA.targetHeight
-  look.z = followed.z
+  look.x = followed.x + rideAt.x * 0.45
+  look.y = followed.y + player.dims.height * CAMERA.targetHeight + rideAt.y * 0.45
+  look.z = followed.z + rideAt.z * 0.3
 
   const cp = Math.cos(state.pitch)
   const px = look.x + Math.sin(state.yaw) * cp * distance
@@ -143,4 +162,8 @@ export function update(camera, dt) {
 
   camera.position.set(look.x + (px - look.x) * clearance, look.y + (py - look.y) * clearance, look.z + (pz - look.z) * clearance)
   camera.lookAt(look.x, look.y, look.z)
+  if (shake > 0.005 && setting('fovShake')) {
+    camera.position.x += (Math.random() - 0.5) * shake
+    camera.position.y += (Math.random() - 0.5) * shake
+  }
 }
