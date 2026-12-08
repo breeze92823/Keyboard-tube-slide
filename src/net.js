@@ -18,7 +18,9 @@ import { DEV_MODE, NET, SERVER_URL } from './config.js'
 import { emit, hydrate, setDailyProvider, setFriends, setKnobs, snapshot } from './state.js'
 import { authState, canResolveServer, getPfp, getToken, launchRoomId, locateRoom, reportPlayer, resolveServerEndpoint, subscribeAuth, updateRoom } from './bloxity.js'
 
-export const net = { room: null, connected: false, hydrated: false, daily: null, leaderboard: null }
+export const net = { room: null, connected: false, hydrated: false, daily: null, leaderboard: null, localAway: 0 }
+// Whether this session's progress lives on the server (offline rewards then come from there).
+export const ownsProgress = () => serverOwned
 
 // --- Identity ---------------------------------------------------------------------
 // Signed-in players use their Bloxity id; everyone else a per-browser guest id (never saved on
@@ -228,6 +230,12 @@ function attach(room) {
   })
   room.onMessage('knobs', setKnobs)
   room.onMessage('adResult', (r) => waiting.adResult?.(r))
+  // Offline rewards: the server measured the time away (its clock) and holds it until claimed.
+  room.onMessage('offline', (m) => {
+    keepClock(m)
+    if (Number.isFinite(m?.seconds) && m.seconds > 0) emit('offlineOffer', { seconds: m.seconds, server: true })
+  })
+  room.onMessage('offlineResult', (r) => waiting.offlineResult?.(r))
   room.onLeave(() => {
     if (net.room !== room) return
     net.room = null
@@ -288,6 +296,8 @@ async function connect() {
 
 // Asks the server to check a rewarded ad's token with Boxity before the reward is granted.
 export const verifyAdReward = (rewardToken) => request('adReward', { rewardToken }, 'adResult')
+// Claims the offline time the server offered: { ok, seconds } once stored as claimed.
+export const claimOfflineServer = () => request('claimOffline', {}, 'offlineResult')
 
 // Friend-join toasts: who was already there, then who arrives.
 let seen = null
@@ -313,6 +323,8 @@ export function initNet() {
   // The browser save first: a guest plays on it; a signed-in player until the server answers.
   const local = localLoad()
   if (local) hydrate(local)
+  // A guest's time away comes from the browser save (the server measures everyone else's).
+  net.localAway = Number.isFinite(local?.seenAt) ? Math.max(0, (Date.now() - local.seenAt) / 1000) : 0
   window.addEventListener('pagehide', saveNow)
   document.addEventListener('visibilitychange', () => document.hidden && saveNow())
   if (!hasServer()) return console.info('[net] no server configured; progress is kept in this browser')

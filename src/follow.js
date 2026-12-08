@@ -118,8 +118,9 @@ export function createFollowers(scene, playerGroup, look = mine) {
       geo.dispose()
       mat.dispose()
     },
-    update(dt, t, { speed, running, training, heading }) {
+    update(dt, t, { speed, running, training, heading, home }) {
       const p = playerGroup.position
+      const ground = home ?? p // pets wait below while their owner rides a training slide
       const yaw = heading ?? playerGroup.rotation.y // a tilted rider passes its heading
       // Tube: round the waist, bobbing; on the lane / pad the player sits in it.
       if (running || training) {
@@ -137,15 +138,15 @@ export function createFollowers(scene, playerGroup, look = mine) {
         // Off to the side and a little back, so they never block the chase camera.
         const spread = (i - (n - 1) / 2) * 2 + (n % 2 ? 2.1 : 0)
         const back = running ? 2.6 : 1.6
-        const tx = p.x - Math.sin(yaw) * back + Math.cos(yaw) * spread
-        const tz = p.z - Math.cos(yaw) * back - Math.sin(yaw) * spread
+        const tx = ground.x - Math.sin(yaw) * back + Math.cos(yaw) * spread
+        const tz = ground.z - Math.cos(yaw) * back - Math.sin(yaw) * spread
         const k = 1 - Math.exp(-dt * (running ? 14 : 6))
         pet.x += (tx - pet.x) * k
         pet.z += (tz - pet.z) * k
         const moving = Math.hypot(tx - pet.x, tz - pet.z) > 0.3 || speed > 1
         const bob = animatePet(pet.mesh, t + i, moving)
         const fly = pet.mesh.userData.flies ? 1.4 + Math.sin(t * 2 + i) * 0.25 : 0
-        pet.mesh.position.set(pet.x, p.y + Math.max(0, bob) + fly, pet.z)
+        pet.mesh.position.set(pet.x, ground.y + Math.max(0, bob) + fly, pet.z)
         const want = Math.atan2(p.x - pet.x, p.z - pet.z)
         let d = want - pet.yaw
         d = Math.atan2(Math.sin(d), Math.cos(d))

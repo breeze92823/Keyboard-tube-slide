@@ -16,6 +16,7 @@ import { disposeAnimator, makeAnimator } from './avatar/animator.js'
 import { createFollowers } from './follow.js'
 import { trailDef, tubeDef } from './state.js'
 import { label } from './propkit.js'
+import { createPadRide } from './padRide.js'
 
 // --- Looks ------------------------------------------------------------------------------
 // This player's look as sent to the others ('' = the default character). Ids only, no URLs:
@@ -125,7 +126,8 @@ function ride(r, p, dt, now) {
 }
 
 // --- Players ------------------------------------------------------------------------------
-export function createRemotePlayers(scene) {
+// padAt: training.padAt, so a training player rides the slide of the pad they stand on.
+export function createRemotePlayers(scene, padAt) {
   const players = new Map() // sessionId -> remote
 
   function setAvatar(r, avatar) {
@@ -154,7 +156,7 @@ export function createRemotePlayers(scene) {
     group.add(holder)
     group.position.set(p.x, p.y, p.z)
     scene.add(group)
-    const r = { worn: null, emotes: createEmotePlayer(), emote: '', pfp: null, pfpUrl: '', boxId: '', bubble: null, s: null, a: 0, up: 0, runSample: -1, heading: 0, group, holder, avatar: null, animator: null, generation: 0, gone: false, look: null, gear: '', name: '', tag: null, tube: '', trail: '', pets: [], sample: '', sx: p.x, sy: p.y, sz: p.z, vx: 0, vy: 0, vz: 0, at: 0 }
+    const r = { worn: null, emotes: createEmotePlayer(), emote: '', pfp: null, pfpUrl: '', boxId: '', bubble: null, s: null, a: 0, up: 0, runSample: -1, heading: 0, group, holder, avatar: null, animator: null, generation: 0, gone: false, look: null, gear: '', name: '', tag: null, tube: '', trail: '', pets: [], sample: '', sx: p.x, sy: p.y, sz: p.z, vx: 0, vy: 0, vz: 0, at: 0, base: group.position.clone(), ride: createPadRide(scene) }
     setAvatar(r, buildDefaultCharacter())
     r.emotes.setRoot(r.avatar)
     r.followers = createFollowers(scene, group, {
@@ -190,6 +192,7 @@ export function createRemotePlayers(scene) {
     r.bubble?.remove()
     r.worn?.dispose()
     r.followers.dispose()
+    r.ride.dispose()
     disposeAnimator(r.animator)
     scene.remove(r.group)
     players.delete(id)
@@ -313,17 +316,28 @@ export function createRemotePlayers(scene) {
         const r = players.get(id) ?? add(id, p)
         sync(r, p)
         const riding = p.mode === 2
-        if (riding) ride(r, p, dt, now)
-        else {
+        if (riding) {
+          ride(r, p, dt, now)
+          r.base.copy(r.group.position)
+          r.ride.reset()
+        } else {
           r.s = null
+          r.group.position.copy(r.base) // the training ride only offsets the drawing
           move(r, p, dt, now)
+          r.base.copy(r.group.position)
+          r.ride.update(dt, p.mode === 1 ? padAt(p.x, p.z, p.y) : null, r.base)
         }
-        const sitting = p.mode !== 0
-        r.holder.rotation.x += ((riding ? -0.35 : 0) - r.holder.rotation.x) * Math.min(1, dt * 8)
-        r.animator?.update(dt, { grounded: true, speed: sitting ? 0 : p.speed, verticalVelocity: 0, turn: 0 })
+        const training = r.ride.weight > 0
+        const sitting = riding || training || p.mode !== 0
+        if (training) r.ride.apply(r.group, r.holder, r.heading)
+        else {
+          r.holder.rotation.x += ((riding ? -0.35 : 0) - r.holder.rotation.x) * Math.min(1, dt * 8)
+          r.holder.position.y = 0
+        }
+        r.animator?.update(dt, { grounded: true, speed: sitting ? 0 : p.speed, verticalVelocity: 0, turn: 0, pose: training ? r.ride.pose : null, poseWeight: r.ride.weight })
         r.emotes.update(dt)
         followBones(r.avatar)
-        r.followers.update(dt, t, { speed: p.speed, running: riding, training: p.mode === 1, heading: r.heading })
+        r.followers.update(dt, t, { speed: p.speed, running: riding, training, heading: r.heading, home: r.base })
       }
     },
   }

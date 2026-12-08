@@ -238,11 +238,17 @@ export function createTrainUi(hooks) {
     }
   }
 
+  // A word bursting over the rider ("WHEEE!", "SPLASH!").
+  function shout(x, y, text) {
+    if (setting('popups')) bigText(x, y, text, 'water')
+  }
+
   // --- Per frame ------------------------------------------------------------------------------
   let shown = false
   let tapT = 0
   return {
     gainPop,
+    shout,
     fly,
     get auto() {
       return auto

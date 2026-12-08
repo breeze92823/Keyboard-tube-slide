@@ -680,7 +680,9 @@ export function buildLane(scene, wi = 0, hooks = {}) {
   const winsFor = (d) => Math.max(1, Math.round(d * W.winsPerM * winsMultiplier() * (1 + run.bonus)))
   // Rings are worth more in later worlds and further down each slide.
   const ringValue = () => Math.max(1, Math.round(gainPerTick(1) * LANE.ringValue * (W.rings ?? 1) * (1 + 0.15 * sectionAt(run.s))))
-  const milestoneWins = (d) => Math.round(MILESTONES.k * Math.pow(d / 100, MILESTONES.pow) * (W.milestones ?? 1))
+  // Rewards in { type: 'runs', n } become n x the Wins of a run to `at` m (state.grant shape).
+  const resolve = (r, at) => (r.type === 'runs' ? { type: 'wins', n: Math.round(r.n * winsFor(at)) } : r.type === 'bundle' ? { ...r, items: r.items.map((x) => resolve(x, at)) } : r)
+  const milestoneWins = (d) => Math.round(MILESTONES.runs * winsFor(d))
 
   // Speed over the run: a quick launch, a long cruise, a gentle stop exactly at D.
   function plan() {
@@ -920,7 +922,7 @@ export function buildLane(scene, wi = 0, hooks = {}) {
         if (first) {
           markReached(wi, i)
           if (sx.reward) {
-            const got = grant(sx.reward)
+            const got = grant(resolve(sx.reward, sx.start))
             extra = `<div class="pp-new">NEW AREA! ${got.text.join(' + ')}</div>`
           } else extra = '<div class="pp-new">NEW AREA!</div>'
           ride.newArea()
@@ -1050,7 +1052,7 @@ export function buildLane(scene, wi = 0, hooks = {}) {
       const total = winsFor(P.maxRun)
       finishRun(Math.round(P.maxRun), Math.max(0, total - run.paid), wi)
       first = unlockWorld(wi + 2)
-      if (first && W.endReward) grant(W.endReward)
+      if (first && W.endReward) grant(resolve(W.endReward, P.maxRun))
       popText(`<div class="pp-main">+${short(total)} Wins!</div>${first ? `<div class="pp-new">${WORLDS[wi + 1] ? `${WORLDS[wi + 1].title} UNLOCKED!` : 'ALL WORLDS DONE!'}</div>` : ''}`, 'wins new')
     }
     const p = player.position

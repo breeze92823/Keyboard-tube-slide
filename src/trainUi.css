@@ -348,3 +348,7 @@
     animation: none;
   }
 }
+.trn-big.water {
+  color: #8fe8ff;
+  font-size: max(calc(70 * var(--u)), 30px);
+}

@@ -1,0 +1,118 @@
+/* offline.js: the "Welcome Back!" window. */
+.w-offline {
+  --uiw-w: 760;
+  --uiw-h: 660;
+}
+.w-offline .uiw-title {
+  --hc: #4a2cc8;
+}
+.w-offline .uiw-body {
+  align-items: center;
+  justify-content: space-evenly;
+  overflow-y: auto;
+  gap: calc(14 * var(--uiw-u));
+  color: #fff;
+  text-align: center;
+}
+.ofl-head {
+  font-size: calc(44 * var(--uiw-u));
+}
+.ofl-head b {
+  color: #ffe14a;
+}
+.ofl-sub {
+  font-size: calc(26 * var(--uiw-u));
+  color: #bfe6ff;
+  -webkit-text-stroke: 3px #15131c;
+  paint-order: stroke fill;
+}
+.ofl-cards {
+  display: flex;
+  justify-content: center;
+  gap: calc(18 * var(--uiw-u));
+  width: 100%;
+}
+.ofl-card {
+  flex: 1 1 0;
+  max-width: calc(220 * var(--uiw-u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(4 * var(--uiw-u));
+  padding: calc(14 * var(--uiw-u)) calc(10 * var(--uiw-u));
+  border: max(3px, calc(5 * var(--uiw-u))) solid #15131c;
+  border-radius: calc(20 * var(--uiw-u));
+  background: linear-gradient(160deg, #5da6ff, #2f6dff);
+  box-shadow: inset 0 calc(-6 * var(--uiw-u)) 0 rgba(0, 0, 0, 0.2);
+  animation: ofl-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.ofl-card.wins {
+  background: linear-gradient(160deg, #ffd23a, #ff9a1f);
+  animation-delay: 0.1s;
+}
+.ofl-card.egg {
+  background: linear-gradient(160deg, #ff8fd8, #b05cff);
+  animation-delay: 0.2s;
+}
+.ofl-card img,
+.ofl-card .ofl-ico svg {
+  width: calc(84 * var(--uiw-u));
+  height: calc(84 * var(--uiw-u));
+  object-fit: contain;
+}
+.ofl-num {
+  font-size: calc(40 * var(--uiw-u));
+}
+.ofl-lab {
+  font-size: calc(22 * var(--uiw-u));
+  -webkit-text-stroke: 3px #15131c;
+  paint-order: stroke fill;
+}
+@keyframes ofl-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-6deg);
+  }
+}
+.ofl-cap {
+  width: 90%;
+}
+.ofl-bar {
+  height: calc(18 * var(--uiw-u));
+  min-height: 8px;
+  border: 3px solid #15131c;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+.ofl-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #7a5cff, #5fe8ff);
+}
+.ofl-capt {
+  margin-top: calc(6 * var(--uiw-u));
+  font-size: calc(20 * var(--uiw-u));
+  -webkit-text-stroke: 3px #15131c;
+  paint-order: stroke fill;
+}
+.ofl-btns {
+  display: flex;
+  gap: calc(16 * var(--uiw-u));
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.ofl-btns .uiw-btn {
+  min-height: 44px;
+  min-width: calc(220 * var(--uiw-u));
+}
+.ofl-btns .ofl-x2 {
+  background: linear-gradient(#ffd23a, #ff9a1f);
+}
+.ofl-ad {
+  font-size: 0.7em;
+  margin-left: 0.3em;
+  padding: 0.05em 0.4em;
+  border-radius: 0.4em;
+  background: rgba(0, 0, 0, 0.3);
+}

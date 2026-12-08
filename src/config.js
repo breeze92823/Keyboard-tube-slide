@@ -419,7 +419,8 @@ export const LANE = {
 // between them): tuned so the end of World 1 takes about two hours of play, quick at first and
 // slower toward the end. Reaching a world's end flies the tube through its portal into the
 // next world (unlocking it). `sections`: start (m), top bar, arch, key/liquid colours, landmark
-// kind (slideWorld.js) and the first-reach reward (state.grant shape). `rings`: Slide ring
+// kind (slideWorld.js) and the first-reach reward (state.grant shape; { type: 'runs', n } = n x the
+// Wins of a run to that point, so rewards keep pace with the player instead of flooding them). `rings`: Slide ring
 // value multiplier; `winsPerM`: Wins per metre before multipliers.
 export const WORLDS = [
   {
@@ -433,26 +434,25 @@ export const WORLDS = [
     theme: 'meadow',
     winsPerM: 1 / 18,
     rings: 1,
-    // Fitted with an economy sim (train, ride every ~45 s, buy the next tube / trail / egg,
-    // rebirth when allowed). A strong player (~9 training gains a second with taps and bubbles):
-    // Slime 1 min, Chocolate 2, Milk 5, Honey 7, Soda 13, Juice 17, Lava 48, Gold 74, the end
-    // ~2.2 h; a relaxed one (~6.5 a second) ~3 h, a frantic one (~12) ~2 h. Distance milestones
-    // (MILESTONES) and section rewards fill the longer stretches.
-    knots: [[0, 40], [2.4, 140], [3.25, 330], [3.95, 580], [4.55, 880], [5.2, 1260], [6, 1720], [6.85, 2300], [7.85, 3050], [8.95, 4160]],
-    milestones: 1, // milestone Wins multiplier
+    // Fitted with an economy sim (train, ride every ~45 s, buy the next tube / trail / egg, rebirth
+    // when allowed, every section / milestone reward and free egg included). A strong player (~9
+    // training gains a second with taps and bubbles): Slime 1 min, Chocolate 2, Milk 5, Honey 9,
+    // Soda 14, Juice 24, Lava 42, Gold 69, the World 2 portal ~2.5 h; a relaxed one (~6.5 a second)
+    // ~3.5 h; a frantic one (~12) ~1.9 h.
+    knots: [[0, 40], [2.36, 140], [3.44, 330], [4.08, 580], [5.25, 880], [5.9, 1260], [6.95, 1720], [7.4, 2300], [8.55, 3050], [9.4, 4160]],
     sections: [
       { id: 'water', name: 'Water', sign: 'Splash Water', start: 0, key: '#2f7bff', liquid: '#4fc4ff', alpha: 0.38, bar: ['#2f8cff', '#7fd0ff'], landmark: 'ball' },
-      { id: 'slime', name: 'Slime', sign: 'Toxic Slime', start: 140, key: '#5fe21c', liquid: '#8cff2e', alpha: 0.42, bar: ['#3fd21a', '#a6ff5a'], landmark: 'barrel', reward: { type: 'wins', n: 60 } },
-      { id: 'chocolate', name: 'Chocolate', sign: 'Chocolate', start: 330, key: '#b5713b', liquid: '#6e3a1a', alpha: 0.55, bar: ['#6e3a1a', '#b5713b'], landmark: 'bar', reward: { type: 'bundle', items: [{ type: 'wins', n: 150 }, { type: 'egg', egg: 'common' }] } },
-      { id: 'milk', name: 'Milk', sign: 'Milk', start: 580, key: '#9aa6ff', liquid: '#fbf8ff', alpha: 0.3, bar: ['#aab4ee', '#eef0ff'], landmark: 'carton', reward: { type: 'wins', n: 450 } },
-      { id: 'honey', name: 'Honey', sign: 'Honey', start: 880, key: '#ffc61a', liquid: '#ffae00', alpha: 0.5, bar: ['#ffb000', '#ffe27a'], landmark: 'jar', reward: { type: 'bundle', items: [{ type: 'wins', n: 1200 }, { type: 'egg', egg: 'uncommon' }] } },
-      { id: 'soda', name: 'Soda', sign: 'Soda Pop', start: 1260, key: '#ff5fa0', liquid: '#ff8fc4', alpha: 0.42, bar: ['#ff3f8a', '#ff9ccc'], landmark: 'can', reward: { type: 'wins', n: 3500 } },
-      { id: 'juice', name: 'Juice', sign: 'Orange Juice', start: 1720, key: '#ff951a', liquid: '#ffb63a', alpha: 0.45, bar: ['#ff7a00', '#ffc04a'], landmark: 'box', reward: { type: 'bundle', items: [{ type: 'wins', n: 9000 }, { type: 'egg', egg: 'rare' }] } },
-      { id: 'lava', name: 'Lava', sign: 'Lava Rush', start: 2300, key: '#ff4a1f', liquid: '#ff5a00', alpha: 0.6, bar: ['#d42a00', '#ff7a1f'], landmark: 'volcano', glow: true, reward: { type: 'wins', n: 25000 } },
-      { id: 'gold', name: 'Gold', sign: 'Golden Run', start: 3050, key: '#ffd23a', liquid: '#ffe680', alpha: 0.45, bar: ['#d9a400', '#ffe680'], landmark: 'gold', glow: true, reward: { type: 'bundle', items: [{ type: 'wins', n: 60000 }, { type: 'egg', egg: 'rainbow' }] } },
+      { id: 'slime', name: 'Slime', sign: 'Toxic Slime', start: 140, key: '#5fe21c', liquid: '#8cff2e', alpha: 0.42, bar: ['#3fd21a', '#a6ff5a'], landmark: 'barrel', reward: { type: 'runs', n: 3 } },
+      { id: 'chocolate', name: 'Chocolate', sign: 'Chocolate', start: 330, key: '#b5713b', liquid: '#6e3a1a', alpha: 0.55, bar: ['#6e3a1a', '#b5713b'], landmark: 'bar', reward: { type: 'bundle', items: [{ type: 'runs', n: 3 }, { type: 'egg', egg: 'common' }] } },
+      { id: 'milk', name: 'Milk', sign: 'Milk', start: 580, key: '#9aa6ff', liquid: '#fbf8ff', alpha: 0.3, bar: ['#aab4ee', '#eef0ff'], landmark: 'carton', reward: { type: 'runs', n: 4 } },
+      { id: 'honey', name: 'Honey', sign: 'Honey', start: 880, key: '#ffc61a', liquid: '#ffae00', alpha: 0.5, bar: ['#ffb000', '#ffe27a'], landmark: 'jar', reward: { type: 'bundle', items: [{ type: 'runs', n: 4 }, { type: 'egg', egg: 'common' }] } },
+      { id: 'soda', name: 'Soda', sign: 'Soda Pop', start: 1260, key: '#ff5fa0', liquid: '#ff8fc4', alpha: 0.42, bar: ['#ff3f8a', '#ff9ccc'], landmark: 'can', reward: { type: 'runs', n: 5 } },
+      { id: 'juice', name: 'Juice', sign: 'Orange Juice', start: 1720, key: '#ff951a', liquid: '#ffb63a', alpha: 0.45, bar: ['#ff7a00', '#ffc04a'], landmark: 'box', reward: { type: 'bundle', items: [{ type: 'runs', n: 5 }, { type: 'egg', egg: 'uncommon' }] } },
+      { id: 'lava', name: 'Lava', sign: 'Lava Rush', start: 2300, key: '#ff4a1f', liquid: '#ff5a00', alpha: 0.6, bar: ['#d42a00', '#ff7a1f'], landmark: 'volcano', glow: true, reward: { type: 'runs', n: 6 } },
+      { id: 'gold', name: 'Gold', sign: 'Golden Run', start: 3050, key: '#ffd23a', liquid: '#ffe680', alpha: 0.45, bar: ['#d9a400', '#ffe680'], landmark: 'gold', glow: true, reward: { type: 'bundle', items: [{ type: 'runs', n: 6 }, { type: 'egg', egg: 'rare' }] } },
     ],
     // Flying through the end portal for the first time.
-    endReward: { type: 'bundle', items: [{ type: 'wins', n: 150000 }, { type: 'rebirths', n: 1 }] },
+    endReward: { type: 'bundle', items: [{ type: 'runs', n: 10 }, { type: 'rebirths', n: 1 }] },
   },
   {
     id: 2,
@@ -464,18 +464,17 @@ export const WORLDS = [
     flat: 34,
     radius: 74, // m, the spiral's radius
     theme: 'frost',
-    milestones: 40,
     winsPerM: 1 / 5,
     rings: 3,
     knots: [[8, 60], [8.6, 420], [9, 900], [9.4, 1450], [9.85, 2050], [10.3, 2560]],
     sections: [
       { id: 'snowmelt', name: 'Snowmelt', sign: 'Snowmelt', start: 0, key: '#5fb8ff', liquid: '#e8f7ff', alpha: 0.4, bar: ['#5fb8ff', '#dff4ff'], landmark: 'snowman' },
-      { id: 'cocoa', name: 'Cocoa', sign: 'Hot Cocoa', start: 420, key: '#9a5a2e', liquid: '#6e3a1a', alpha: 0.6, bar: ['#6e3a1a', '#c9925c'], landmark: 'mug', reward: { type: 'wins', n: 200000 } },
-      { id: 'mint', name: 'Mint', sign: 'Mint Chip', start: 900, key: '#2fe0a8', liquid: '#b8ffe8', alpha: 0.42, bar: ['#1fc890', '#b8ffe8'], landmark: 'icecream', reward: { type: 'bundle', items: [{ type: 'wins', n: 350000 }, { type: 'egg', egg: 'rainbow' }] } },
-      { id: 'berry', name: 'Berry', sign: 'Frostberry', start: 1450, key: '#ff3f7a', liquid: '#ff8fb0', alpha: 0.45, bar: ['#e8235f', '#ff9cc0'], landmark: 'candycane', reward: { type: 'wins', n: 600000 } },
-      { id: 'aurora', name: 'Aurora', sign: 'Aurora Ice', start: 2050, key: '#7a5cff', liquid: '#9fe8ff', alpha: 0.42, bar: ['#6a3cff', '#7fe8ff'], landmark: 'crystal', glow: true, reward: { type: 'bundle', items: [{ type: 'wins', n: 1000000 }, { type: 'egg', egg: 'rainbow' }] } },
+      { id: 'cocoa', name: 'Cocoa', sign: 'Hot Cocoa', start: 420, key: '#9a5a2e', liquid: '#6e3a1a', alpha: 0.6, bar: ['#6e3a1a', '#c9925c'], landmark: 'mug', reward: { type: 'runs', n: 3 } },
+      { id: 'mint', name: 'Mint', sign: 'Mint Chip', start: 900, key: '#2fe0a8', liquid: '#b8ffe8', alpha: 0.42, bar: ['#1fc890', '#b8ffe8'], landmark: 'icecream', reward: { type: 'bundle', items: [{ type: 'runs', n: 4 }, { type: 'egg', egg: 'rare' }] } },
+      { id: 'berry', name: 'Berry', sign: 'Frostberry', start: 1450, key: '#ff3f7a', liquid: '#ff8fb0', alpha: 0.45, bar: ['#e8235f', '#ff9cc0'], landmark: 'candycane', reward: { type: 'runs', n: 5 } },
+      { id: 'aurora', name: 'Aurora', sign: 'Aurora Ice', start: 2050, key: '#7a5cff', liquid: '#9fe8ff', alpha: 0.42, bar: ['#6a3cff', '#7fe8ff'], landmark: 'crystal', glow: true, reward: { type: 'bundle', items: [{ type: 'runs', n: 6 }, { type: 'egg', egg: 'rainbow' }] } },
     ],
-    endReward: { type: 'bundle', items: [{ type: 'wins', n: 2500000 }, { type: 'rebirths', n: 2 }] },
+    endReward: { type: 'bundle', items: [{ type: 'runs', n: 10 }, { type: 'rebirths', n: 2 }] },
   },
   {
     id: 3,
@@ -487,26 +486,32 @@ export const WORLDS = [
     flat: 34,
     loops: [[300, 19], [820, 21], [1440, 23], [2100, 24], [2720, 26]], // [m where it starts, radius]
     theme: 'desert',
-    milestones: 400,
     winsPerM: 1 / 1.5,
     rings: 9,
     knots: [[9.8, 60], [10.3, 500], [10.8, 1100], [11.3, 1750], [11.8, 2400], [12.3, 2960]],
     sections: [
       { id: 'dune', name: 'Dunes', sign: 'Dune Dash', start: 0, key: '#ffb43a', liquid: '#ffe08a', alpha: 0.42, bar: ['#ff9a1a', '#ffe08a'], landmark: 'pyramid' },
-      { id: 'cactus', name: 'Cactus', sign: 'Cactus Cooler', start: 500, key: '#4fd64a', liquid: '#a6ff7a', alpha: 0.45, bar: ['#2fb82a', '#a6ff7a'], landmark: 'cactus', reward: { type: 'wins', n: 4000000 } },
-      { id: 'sunset', name: 'Sunset', sign: 'Sunset Soda', start: 1100, key: '#ff6a3a', liquid: '#ff9a5a', alpha: 0.45, bar: ['#ff4a1a', '#ffb07a'], landmark: 'sun', reward: { type: 'bundle', items: [{ type: 'wins', n: 7000000 }, { type: 'egg', egg: 'rainbow' }] } },
-      { id: 'oasis', name: 'Oasis', sign: 'Oasis Splash', start: 1750, key: '#1fb8ff', liquid: '#5fd8ff', alpha: 0.4, bar: ['#1f8cff', '#7fe0ff'], landmark: 'palm', reward: { type: 'wins', n: 12000000 } },
-      { id: 'scorch', name: 'Scorch', sign: 'Scorch Zone', start: 2400, key: '#ff3a1f', liquid: '#ff7a00', alpha: 0.6, bar: ['#c81e00', '#ffb21c'], landmark: 'obelisk', glow: true, reward: { type: 'bundle', items: [{ type: 'wins', n: 20000000 }, { type: 'egg', egg: 'rainbow' }] } },
+      { id: 'cactus', name: 'Cactus', sign: 'Cactus Cooler', start: 500, key: '#4fd64a', liquid: '#a6ff7a', alpha: 0.45, bar: ['#2fb82a', '#a6ff7a'], landmark: 'cactus', reward: { type: 'runs', n: 3 } },
+      { id: 'sunset', name: 'Sunset', sign: 'Sunset Soda', start: 1100, key: '#ff6a3a', liquid: '#ff9a5a', alpha: 0.45, bar: ['#ff4a1a', '#ffb07a'], landmark: 'sun', reward: { type: 'bundle', items: [{ type: 'runs', n: 4 }, { type: 'egg', egg: 'rainbow' }] } },
+      { id: 'oasis', name: 'Oasis', sign: 'Oasis Splash', start: 1750, key: '#1fb8ff', liquid: '#5fd8ff', alpha: 0.4, bar: ['#1f8cff', '#7fe0ff'], landmark: 'palm', reward: { type: 'runs', n: 5 } },
+      { id: 'scorch', name: 'Scorch', sign: 'Scorch Zone', start: 2400, key: '#ff3a1f', liquid: '#ff7a00', alpha: 0.6, bar: ['#c81e00', '#ffb21c'], landmark: 'obelisk', glow: true, reward: { type: 'bundle', items: [{ type: 'runs', n: 6 }, { type: 'egg', egg: 'rainbow' }] } },
     ],
-    endReward: { type: 'bundle', items: [{ type: 'wins', n: 50000000 }, { type: 'rebirths', n: 3 }] },
+    endReward: { type: 'bundle', items: [{ type: 'runs', n: 12 }, { type: 'rebirths', n: 3 }] },
   },
 ]
 // World 1's sections (the hub's training HUD, older code).
 export const SLIDE_SECTIONS = WORLDS[0].sections
 
-// First time a run gets past every `every` m (away from a section start): wins = k * (m / 100)^pow
-// x the world's `milestones`, and an egg every `eggEvery` milestones.
-export const MILESTONES = { every: 250, k: 20, pow: 1.9, eggEvery: 4 }
+// First time a run gets past every `every` m (away from a section start): `runs` x the Wins of a
+// run to there (so it keeps pace with your multipliers), and an egg every `eggEvery` milestones.
+export const MILESTONES = { every: 250, runs: 1.5, eggEvery: 4 }
+
+// Offline rewards (offline.js; the server measures the time away: backend offline.ts, same
+// minAway / maxHours). Away at least `minAway` s: Slide as if the best open training slide had
+// ticked on its own at `slideShare` of the rate, and Wins as if a best run had been ridden every
+// `runEvery` s at `winsShare`, for up to `maxHours`. Away `eggAfter` s or more adds a free egg.
+// "x2" watches a rewarded ad (Boxity) for double.
+export const OFFLINE = { minAway: 300, maxHours: 8, slideShare: 0.12, winsShare: 0.08, runEvery: 60, eggAfter: 7200 }
 
 // Boost pads: glowing chevrons on the slide. Riding over one surges the tube forward (time runs
 // `surge` x faster for `time` s) and adds `wins` to the run's Wins multiplier, so steering pays.

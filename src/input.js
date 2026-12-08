@@ -1,6 +1,6 @@
 // Keyboard + mouse. WASD/arrows move (camera-relative, consumed by player.js),
-// mouse look while pointer-locked (click grabs, Esc releases; drag where it is
-// refused or not yet granted) and wheel
+// mouse look while pointer-locked (click on the world grabs, Esc releases, a second
+// Esc reaches the menus; drag where lock is refused) and wheel
 // zoom (consumed by camera.js), edge-triggered actions cleared by their consumer.
 // Touch controls (touch.js) write look/zoom/jump directly and move/sprint via
 // setTouchMove/setTouchSprint, which are merged with the keys here.
@@ -23,9 +23,14 @@ let canvas = null
 const touch = { x: 0, z: 0, sprint: false }
 
 export const isLocked = () => !!canvas && document.pointerLockElement === canvas
+// main.js says when something on screen has to be clicked: no capture then.
+let cursorNeeded = () => false
+export function setCursorNeeded(fn) {
+  cursorNeeded = fn
+}
 // Pointer lock can reject (sandboxed frame, post-Escape cooldown); that is not a fault.
 export function requestLock() {
-  if (!canvas || isLocked()) return
+  if (!canvas || isLocked() || cursorNeeded()) return
   const r = canvas.requestPointerLock?.()
   if (r instanceof Promise) r.catch(() => {})
 }
@@ -65,17 +70,28 @@ export function onAnyKey(fn) {
   anyKey = fn
 }
 
-export function install(showMenu, canvasEl) {
+export function releaseLock() {
+  if (isLocked()) document.exitPointerLock()
+}
+
+// The Esc that frees the cursor must do nothing else. Browsers usually keep that key to
+// themselves, but some also hand it to the page just after the lock drops.
+const SAME_PRESS_MS = 250
+let releasedAt = -Infinity
+
+export function install(onEscape, canvasEl) {
   canvas = canvasEl
   document.addEventListener('pointerlockchange', () => {
     if (isLocked()) orbiting = false
+    else releasedAt = performance.now()
   })
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) return
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
     if (e.repeat) return
     if (e.code === 'Escape') {
-      showMenu()
+      if (isLocked()) releaseLock()
+      else onEscape(performance.now() - releasedAt < SAME_PRESS_MS)
       return
     }
     anyKey?.(e.code)
@@ -92,7 +108,10 @@ export function install(showMenu, canvasEl) {
     const onWorld = e.target === canvas
     if (e.button === 2 && !isLocked()) orbiting = true
     // Left or right drag on the world turns the camera (the cursor stays free for the HUD).
-    if (e.button === 0 && onWorld && e.pointerType === 'mouse') orbiting = true
+    if (e.button === 0 && onWorld && e.pointerType === 'mouse') {
+      orbiting = true
+      requestLock()
+    }
   })
   window.addEventListener('pointerup', (e) => {
     if (e.button === 0 || e.button === 2) orbiting = false
