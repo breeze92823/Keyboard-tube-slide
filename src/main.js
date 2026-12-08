@@ -484,13 +484,13 @@ renderer.setAnimationLoop(() => {
 window.addEventListener('beforeunload', bloxity.teardown)
 
 // --- First join: the cutscene -----------------------------------------------------------------
-// Once the save is known (the server's for a signed-in player; the browser's otherwise), a player
-// who has never seen it gets the intro. A slow server answer that says otherwise stops it.
+// Only once the server has said what this player has saved does a new one get the intro, so a
+// returning player never sees it. If the server doesn't answer in time it is skipped this visit.
 ;(function waitForSave(waited = 0) {
-  const known = net.hydrated || !hasServer() || waited > 5000
-  if (!known || shownLoading) return setTimeout(() => waitForSave(waited + 250), 250)
+  const known = net.hydrated || !hasServer()
+  if ((!known && waited < 8000) || shownLoading) return setTimeout(() => waitForSave(waited + 250), 250)
+  if (!known) return toast("Can't reach the server yet. Progress isn't being saved!", 'bad')
   if (!S.introSeen) intro.start()
-  offline.saveKnown()
 })()
 on('rebirth', () => burst3d(player.position.x, 2, player.position.z, { n: 120, colors: ['#ff4fd8', '#ffffff', '#ffe14a', '#5fe8ff'], speed: [4, 12], up: 8, life: [1, 1.8], kind: 'confetti', gravity: 6, drag: 1.2 }))
 
