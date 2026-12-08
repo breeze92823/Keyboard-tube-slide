@@ -58,8 +58,16 @@ export function resetPlayer(spawn = SPAWN, facing = SPAWN_FACING) {
   body?.setNextKinematicTranslation({ x: spawn.x, y: spawn.y + HALF, z: spawn.z })
 }
 
+// Where respawn() puts the player: the hub's spawn, or the lobby of the world they are in.
+let spawnAt = SPAWN
+let spawnFacing = SPAWN_FACING
+export function setSpawn(spawn, facing = SPAWN_FACING) {
+  spawnAt = spawn
+  spawnFacing = facing
+}
+
 export function respawn() {
-  resetPlayer()
+  resetPlayer(spawnAt, spawnFacing)
   syncYawToPlayer()
 }
 

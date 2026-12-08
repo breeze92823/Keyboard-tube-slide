@@ -6,7 +6,7 @@
 // metal plate, the glockenspiel a free bar (2.756 is the real bar overtone),
 // the bell a church/hand-bell partial set, wood and plastic die in tens of ms.
 import { COARSE_POINTER } from '../config.js'
-import { A, isMuted, now, voice } from './core.js'
+import { A, duckMusic, isMuted, now, ready, stinger, voice } from './core.js'
 import { bubble, bubbles, burst, crinkle, modal, pick, rnd, route, saturation, tone, vary } from './synth.js'
 
 const COIN = [[1, 1, 0.5], [1.504, 0.6, 0.36], [2.24, 0.45, 0.26], [2.71, 0.3, 0.18], [3.47, 0.22, 0.12], [4.03, 0.12, 0.08]]
@@ -356,7 +356,8 @@ export function zap(n = 1) {
 
 // Rebirth: a swell rushing in, a deep boom, a bright chord ringing out, the crowd.
 export function rebirth() {
-  if (!voice(3.5, 5)) return
+  if (!stinger(0.8, true) || !voice(3.5, 5)) return
+  duckMusic(0.45, 1.4)
   claim()
   const t = now()
   burst({ t, noise: 'pink', f: 200, f2: 3800, q: 0.8, a: 0.7, d: 0.06, gain: 0.32 })
@@ -554,7 +555,8 @@ export function whoosh() {
 
 // End of a slide run: splash down, a rising chime, coins pouring in; a new best gets the crowd.
 export function finishRun(best = false) {
-  if (!voice(3, 4)) return
+  if (!stinger(0.6, true) || !voice(3, 4)) return
+  duckMusic(0.35, 1.2)
   claim()
   const t = now()
   splash(1.2)
@@ -565,7 +567,12 @@ export function finishRun(best = false) {
 }
 
 // Level up: a bright brass-like stab and a glockenspiel run.
-export function levelUp() {
+// Landing on another fanfare (a level gained at the end of a run): it waits its turn.
+export function levelUp(retry = true) {
+  if (ready() && !stinger(0.9)) {
+    if (retry) setTimeout(() => levelUp(false), 1000)
+    return
+  }
   if (!voice(2, 4)) return
   claim()
   const t = now()

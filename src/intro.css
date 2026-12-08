@@ -1,0 +1,295 @@
+/* intro.js: the first-join cutscene's letterbox, captions, title cards and the closing card. */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+  font-family: 'Fredoka', system-ui, sans-serif;
+  font-weight: 700;
+  color: #fff;
+}
+.intro[hidden] {
+  display: none;
+}
+.intro.closing {
+  animation: in-fade 0.4s ease forwards;
+}
+@keyframes in-fade {
+  to {
+    opacity: 0;
+  }
+}
+.intro .ot {
+  -webkit-text-stroke: 6px #15131c;
+  paint-order: stroke fill;
+}
+.in-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 9vh;
+  background: #000;
+  animation: in-bar 0.8s cubic-bezier(0.3, 1, 0.4, 1);
+}
+.in-bar.top {
+  top: 0;
+}
+.in-bar.bottom {
+  bottom: 0;
+}
+@keyframes in-bar {
+  from {
+    height: 0;
+  }
+}
+.in-black {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+.in-black.on {
+  opacity: 1;
+  transition: none;
+}
+.in-title {
+  position: absolute;
+  left: 50%;
+  top: 14vh;
+  transform: translateX(-50%);
+  text-align: center;
+  line-height: 0.95;
+  white-space: nowrap;
+  opacity: 0;
+}
+.in-title .it-top {
+  font-size: clamp(22px, 6vmin, 64px);
+  -webkit-text-stroke: 8px #15131c;
+  paint-order: stroke fill;
+}
+.in-title .it-main {
+  font-size: clamp(40px, 12vmin, 132px);
+  -webkit-text-stroke: 12px #15131c;
+  paint-order: stroke fill;
+}
+.in-title .it-rainbow {
+  background: linear-gradient(90deg, #ff4f6a, #ffb21c, #ffe14a, #5dff6a, #29b6ff, #b05cff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0;
+  filter: drop-shadow(0 0.04em 0 #15131c) drop-shadow(0 -0.03em 0 #15131c) drop-shadow(0.04em 0 0 #15131c) drop-shadow(-0.04em 0 0 #15131c);
+}
+.in-title .it-frost {
+  color: #bfeeff;
+  text-shadow: 0 0.06em 0 #2f8cff;
+}
+.in-title .it-desert {
+  color: #ffd27a;
+  text-shadow: 0 0.06em 0 #ff7a1a;
+}
+.in-title.show {
+  animation: it-show 3.6s cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+}
+@keyframes it-show {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.3);
+  }
+  10% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.12);
+  }
+  20% {
+    transform: translateX(-50%) scale(1);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-20%);
+  }
+}
+.in-caption {
+  position: absolute;
+  left: 50%;
+  bottom: calc(9vh + 2vh);
+  transform: translateX(-50%);
+  width: min(92vw, 1100px);
+  text-align: center;
+  font-size: clamp(16px, 3.8vmin, 38px);
+  opacity: 0;
+}
+.in-caption b {
+  color: #ffe14a;
+}
+.in-caption.show {
+  animation: cap-in 0.5s ease forwards;
+}
+@keyframes cap-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 30%);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+.in-skip {
+  position: absolute;
+  right: calc(env(safe-area-inset-right, 0px) + 2vw);
+  bottom: calc(9vh + 1vh);
+  min-width: 96px;
+  min-height: 44px;
+  padding: 6px 18px;
+  border: 4px solid #15131c;
+  border-radius: 14px;
+  background: linear-gradient(#ffffff, #cfd6e4);
+  color: #15131c;
+  -webkit-text-stroke: 0 !important;
+  font: inherit;
+  font-size: clamp(14px, 2.6vmin, 24px);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.in-end {
+  position: absolute;
+  inset: 9vh 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2.4vh;
+  background: radial-gradient(ellipse at center, rgba(10, 20, 60, 0.55), transparent 70%);
+  pointer-events: auto;
+  opacity: 0;
+}
+.in-end[hidden] {
+  display: none;
+}
+.in-end.show {
+  animation: cap-fade 0.6s ease forwards;
+}
+@keyframes cap-fade {
+  to {
+    opacity: 1;
+  }
+}
+.in-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2vh;
+  width: min(92vw, 760px);
+}
+.in-steps .st {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px;
+  border-radius: 14px;
+  border: 4px solid #15131c;
+  background: linear-gradient(90deg, #2f6dff, #5da6ff);
+  font-size: clamp(14px, 3vmin, 28px);
+  -webkit-text-stroke: 4px #15131c;
+  paint-order: stroke fill;
+  animation: step-in 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.in-steps .st:nth-child(2) {
+  animation-delay: 0.12s;
+}
+.in-steps .st:nth-child(3) {
+  animation-delay: 0.24s;
+}
+.in-steps .st:nth-child(4) {
+  animation-delay: 0.36s;
+  background: linear-gradient(90deg, #7a3cff, #ff4fd8);
+}
+.in-steps .st b {
+  color: #ffe14a;
+}
+.in-steps .st span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.8em;
+  height: 1.8em;
+  border-radius: 50%;
+  background: #ffe14a;
+  color: #15131c;
+  -webkit-text-stroke: 0;
+  border: 3px solid #15131c;
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(-30px) scale(0.9);
+  }
+}
+.in-go {
+  min-height: 56px;
+  padding: 10px 44px;
+  border: 5px solid #15131c;
+  border-radius: 18px;
+  background: linear-gradient(#5dff6a, #20c43a);
+  font: inherit;
+  font-size: clamp(22px, 5vmin, 48px);
+  color: #fff;
+  cursor: pointer;
+  touch-action: manipulation;
+  animation: go-pulse 1s ease-in-out infinite;
+}
+@keyframes go-pulse {
+  50% {
+    transform: scale(1.06);
+  }
+}
+/* Everything else steps aside while it plays. */
+body.intro-on .hud,
+body.intro-on .ix-prompt,
+body.intro-on .touch-root,
+body.intro-on .touch-cluster,
+body.intro-on .trn,
+body.intro-on .slide-hud,
+body.intro-on .run-result {
+  display: none !important;
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .in-bar {
+    height: 6vh;
+  }
+  .in-steps .st {
+    padding: 4px 10px;
+  }
+}
+.in-tap {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: max-content;
+  height: max-content;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 14px 40px;
+  border: 5px solid #15131c;
+  border-radius: 20px;
+  background: linear-gradient(#5dff6a, #20c43a);
+  color: #fff;
+  font: inherit;
+  font-size: clamp(22px, 5.4vmin, 52px);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  animation: go-pulse 1s ease-in-out infinite;
+}
+.in-tap[hidden] {
+  display: none;
+}
+.in-tap .tap-ico {
+  font-size: 0.8em;
+}

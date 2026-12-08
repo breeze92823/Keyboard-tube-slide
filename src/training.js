@@ -1,5 +1,5 @@
 import { CanvasTexture, CatmullRomCurve3, ConeGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3 } from 'three'
-import { AREAS, ECON, SLIDES } from './config.js'
+import { AREAS, ECON, SLIDES, WORLDS } from './config.js'
 import { legoBox, legoMat } from './lego.js'
 import { label, put, solidBox } from './propkit.js'
 import { sampleFrames, sweepProfile, sweepRibbon } from './sweep.js'
@@ -66,6 +66,14 @@ function padTexture(color) {
 }
 
 function signText(def) {
+  if (def.world) {
+    const open = slideUnlocked(def)
+    const owned = !def.price || S.slidesOwned.includes(def.id)
+    const state = S.worldsUnlocked < def.world ? 'LOCKED' : owned ? 'UNLOCKED' : `${short(def.price)} Wins`
+    return { text: `${def.name}
+${state}
+x${short(def.mult)} Slide`, colors: [def.crown ? '#ffd21c' : '#ffffff', open ? '#5dff6a' : owned ? '#ff3b3b' : '#ffe21c', '#ffffff'] }
+  }
   if (def.price) {
     const owned = S.slidesOwned.includes(def.id)
     return {
@@ -82,10 +90,13 @@ export function buildTraining(scene) {
   const root = new Group()
   scene.add(root)
   SLIDES.forEach((def, i) => {
-    const x = AREAS.training.x0 + i * AREAS.training.spacing
-    const z = AREAS.training.wallZ + 6
+    // Hub slides stand along the north wall; a world's slides in its lobby, either side of the mouth.
+    const o = def.world ? WORLDS[def.world - 1].origin : null
+    const x = o ? o.x + def.side * 17 : AREAS.training.x0 + i * AREAS.training.spacing
+    const z = o ? o.z + 4 : AREAS.training.wallZ + 6
+    const y = o ? o.y + PATH_TOP : PATH_TOP
     const g = new Group()
-    g.position.set(x, PATH_TOP, z)
+    g.position.set(x, y, z)
     const shellMat = new MeshStandardMaterial({ color: def.color, roughness: 0.4, side: DoubleSide, metalness: def.crown ? 0.35 : 0 })
     const shell = new Mesh(shellGeo, shellMat)
     shell.castShadow = shell.receiveShadow = true
@@ -141,11 +152,11 @@ export function buildTraining(scene) {
     put(g, legoBox(0.3, 0.3, 5.6), rim, 2.75, 0.15, 9)
 
     root.add(g)
-    solidBox(W / 2 + 0.6, 6, 4.4, x, 6, z - 2.6)
+    solidBox(W / 2 + 0.6, 6, 4.4, x, y + 6, z - 2.6)
 
     // Spray at the foot of the chute.
     createEmitter(root, {
-      boxes: [{ x, y: 0.7, z: z + 6.4, sx: W / 2, sy: 0.1, sz: 0.3 }],
+      boxes: [{ x, y: y + 0.7, z: z + 6.4, sx: W / 2, sy: 0.1, sz: 0.3 }],
       count: 40,
       life: 0.9,
       velocity: [0, 2.6, 1.6],
@@ -165,22 +176,22 @@ export function buildTraining(scene) {
       if (s.text === signKey) return
       signKey = s.text
       if (sign) g.remove(sign)
-      sign = label(s.text, def.price ? 4.6 : 3.8, { colors: s.colors, outline: '#16123a', outlineWidth: 16 })
+      sign = label(s.text, def.price && !def.world ? 4.6 : 3.8, { colors: s.colors, outline: '#16123a', outlineWidth: 16 })
       sign.position.set(0, def.price ? 15.8 : 14.4, -4.4)
       g.add(sign)
     }
     refreshSign()
 
-    const p = { def, x, z: z + 9, padMat, refreshSign, glow: 0, wtex }
+    const p = { def, x, y, z: z + 9, padMat, refreshSign, glow: 0, wtex }
     pads.push(p)
     if (def.price) {
       register({
         x,
         z: p.z,
         radius: 3.4,
-        enabled: () => !S.slidesOwned.includes(def.id),
+        enabled: () => !S.slidesOwned.includes(def.id) && (!def.world || S.worldsUnlocked >= def.world),
         title: () => `Buy ${def.name}`,
-        sub: () => `x${def.mult} Slide  •  ${short(def.price)} Wins`,
+        sub: () => `x${short(def.mult)} Slide  •  ${short(def.price)} Wins`,
         tone: () => (S.wins >= def.price ? 'buy' : 'locked'),
         action: (btn) => {
           if (buySlide(def)) bought(btn, [x, 3, p.z], `${def.name} unlocked!`)
@@ -192,12 +203,14 @@ export function buildTraining(scene) {
   const refresh = () => pads.forEach((p) => p.refreshSign())
   on('rebirth', refresh)
   on('slides', refresh)
+  on('worlds', refresh)
+  on('load', refresh)
 
   return {
     pads,
     // The pad the player stands on (null if none), e.g. { def, x, z }.
-    padAt(px, pz) {
-      for (const p of pads) if (Math.abs(px - p.x) < 2.7 && Math.abs(pz - p.z) < 2.7) return p
+    padAt(px, pz, py = 0) {
+      for (const p of pads) if (Math.abs(px - p.x) < 2.7 && Math.abs(pz - p.z) < 2.7 && Math.abs(py - p.y) < 3) return p
       return null
     },
     update(dt, t, active) {

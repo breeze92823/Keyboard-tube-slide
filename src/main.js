@@ -20,7 +20,8 @@ import { buildHub, surfaceAt } from './hub.js'
 import { buildTraining } from './training.js'
 import { buildTubeShop } from './tubeShop.js'
 import { buildEggs } from './eggs.js'
-import { buildLane } from './lane.js'
+import { createWorlds } from './worlds.js'
+import { createIntro } from './intro.js'
 import { createFollowers } from './follow.js'
 import { createGoldenKey } from './goldenKey.js'
 import { installFx, updateFx, burst3d } from './fx3d.js'
@@ -34,7 +35,7 @@ import { createTrainUi } from './trainUi.js'
 import { hatching } from './hatch.js'
 import { installAudio, sfx, setAdMuted, setFxLevel, setMusicLevel, setVolume, updateAudio } from './audio/index.js'
 import { S, addSlide, equippedPets, gainPerTick, on, slideUnlocked, tickPlaytime } from './state.js'
-import { initNet, net, setPresence } from './net.js'
+import { hasServer, initNet, net, setPresence } from './net.js'
 import { createRemotePlayers, myLook } from './remotePlayers.js'
 import { ECON as E } from './training.js'
 import { short } from './format.js'
@@ -122,7 +123,8 @@ const hub = buildHub(scene)
 const training = buildTraining(scene)
 const tubeShop = buildTubeShop(scene)
 const eggs = buildEggs(scene)
-const lane = buildLane(scene)
+const worlds = createWorlds(scene)
+let lane = worlds.lane() // the lane of the world the player is in (reassigned every frame)
 createPlayerBody()
 syncYawToPlayer()
 setParticleDensity(preset.particles)
@@ -134,7 +136,7 @@ const avatarHolder = new Group()
 playerGroup.add(avatarHolder)
 const emotes = createEmotePlayer()
 let worn = null
-lane.attach(playerGroup, camera) // the slide run poses the rider and drives the camera
+worlds.attach(playerGroup, camera) // a slide run poses the rider and drives the camera
 let avatar = null
 let animator = null
 let generation = 0
@@ -203,7 +205,10 @@ function reportScreen() {
 }
 
 const followers = createFollowers(scene, playerGroup)
+// The first-join cutscene (started below, once the save is known).
+const intro = createIntro({ scene, camera, worlds, playerGroup })
 buildHud()
+worlds.mountHud()
 const goldenKey = createGoldenKey(scene, showBanner)
 
 // --- Settings + audio levels ---------------------------------------------------------------
@@ -307,13 +312,14 @@ function updateTraining(dt) {
   comboT -= dt
   if (comboT <= 0) combo = 0
   const p = player.position
-  let at = lane.isRunning() ? null : training.padAt(p.x, p.z)
+  let at = lane.isRunning() || intro.active() ? null : training.padAt(p.x, p.z, p.y)
   if (at && at === stoppedPad) at = null
   else stoppedPad = null
   if (at && !slideUnlocked(at.def)) {
     if (lockedToast !== at) {
       lockedToast = at
-      if (!at.def.price) toast(`Needs ${at.def.rebirths} Rebirths (you have ${S.rebirths})`, 'bad'), sfx.deny()
+      if (at.def.world && S.worldsUnlocked < at.def.world) toast(`Opens with World ${at.def.world}`, 'bad'), sfx.deny()
+      else if (!at.def.price) toast(`Needs ${at.def.rebirths} Rebirths (you have ${S.rebirths})`, 'bad'), sfx.deny()
     }
     pad = null
     return
@@ -339,7 +345,7 @@ const forward = new Vector3()
 const cm = (v) => Math.round(v * 100) / 100
 const slidePose = () => {
   const at = lane.track()
-  return at ? { run: cm(at.run), lane: cm(at.lane), lift: cm(at.lift) } : null
+  return at ? { run: cm(at.run), lane: cm(at.lane), lift: cm(at.lift), world: at.world } : null
 }
 setPresence(() => {
   const p = player.renderPosition
@@ -366,7 +372,7 @@ setPresence(() => {
 const clock = new Clock()
 let shownLoading = true
 let readySince = 0
-const jets = lane.jets
+const jets = worlds.lanes[0].jets
 const portalPos = AREAS.portal
 const audioState = { camera, player: { x: 0, y: 0, z: 0, vy: 0, grounded: true, speed: 0 }, surface: 'stud', running: false, windowOpen: false, jets, portal: portalPos }
 
@@ -374,6 +380,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1)
   const t = clock.elapsedTime
   if (adBreak) return
+  lane = worlds.lane()
   const running = lane.isRunning()
 
   stepPhysics(dt)
@@ -405,13 +412,14 @@ renderer.setAnimationLoop(() => {
   tubeShop.update(dt, t)
   const busy = anyWindowOpen() || hatching()
   eggs.update(dt, t, p.x, p.z, busy || running)
-  lane.update(dt, t, !busy && !pad)
+  worlds.update(dt, t, !busy && !pad && !intro.active())
+  intro.update(dt, t)
   followers.update(dt, t, { speed, running, training: !!pad })
   others.update(dt, t, camera.position)
-  if (running) lane.showRivals(others.riders())
+  if (running) lane.showRivals(others.riders(lane.wi))
   goldenKey.update(dt, t, p.x, p.z, running)
-  updateInteract(p.x, p.z, busy || running || eggs.nearEgg())
-  lighting.update(dt, playerGroup.position)
+  updateInteract(p.x, p.z, busy || running || eggs.nearEgg() || intro.active())
+  lighting.update(dt, intro.active() ? camera.position : playerGroup.position) // the sky follows the intro's camera to other worlds
   updateParticles(t, renderer.domElement.height)
   updateFx(dt, renderer.domElement.height)
   updateHud(dt, { pad })
@@ -427,6 +435,7 @@ renderer.setAnimationLoop(() => {
   a.surface = surfaceAt(p.x, p.z)
   a.running = running
   a.windowOpen = anyWindowOpen()
+  a.cinematic = intro.active() ? 1 : undefined
   updateAudio(dt, a)
 
   postfx.render()
@@ -441,6 +450,15 @@ renderer.setAnimationLoop(() => {
 })
 
 window.addEventListener('beforeunload', bloxity.teardown)
+
+// --- First join: the cutscene -----------------------------------------------------------------
+// Once the save is known (the server's for a signed-in player; the browser's otherwise), a player
+// who has never seen it gets the intro. A slow server answer that says otherwise stops it.
+;(function waitForSave(waited = 0) {
+  const known = net.hydrated || !hasServer() || waited > 5000
+  if (!known || shownLoading) return setTimeout(() => waitForSave(waited + 250), 250)
+  if (!S.introSeen) intro.start()
+})()
 on('rebirth', () => burst3d(player.position.x, 2, player.position.z, { n: 120, colors: ['#ff4fd8', '#ffffff', '#ffe14a', '#5fe8ff'], speed: [4, 12], up: 8, life: [1, 1.8], kind: 'confetti', gravity: 6, drag: 1.2 }))
 
 if (import.meta.env.DEV) {
@@ -448,6 +466,6 @@ if (import.meta.env.DEV) {
     resetPlayer({ x, y, z }, facing)
     syncYawToPlayer()
   }
-  window.__game = { others, player, scene, renderer, camera, postfx, bodies: bodyCount, toggleMode, teleport, S, lane, net }
+  window.__game = { others, player, scene, renderer, camera, postfx, bodies: bodyCount, toggleMode, teleport, S, get lane() { return worlds.lane() }, worlds, intro, net }
 }
 void E

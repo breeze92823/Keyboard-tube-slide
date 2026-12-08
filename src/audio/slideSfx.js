@@ -7,7 +7,7 @@
 //  - section: through a section arch, a trophy fanfare and coins
 //  - best: passing your best distance
 import { COARSE_POINTER } from '../config.js'
-import { A, now, onStart, voice } from './core.js'
+import { A, duckMusic, now, onStart, stinger, voice } from './core.js'
 import { bubbles, burst, modal, rnd, tone, vary } from './synth.js'
 import { applause, splash } from './sfx.js'
 
@@ -132,20 +132,21 @@ export function bump(k = 0.5, pan = 0) {
 
 // Through a section arch: rush of air, a trophy chord, a glock run and a shower of coins.
 export function section(i = 1) {
-  if (!ok() || !voice(3, 4)) return
+  if (!ok() || !stinger(0.6) || !voice(3, 4)) return
+  duckMusic(0.35, 0.8)
   const t = now()
   const root = semi((i * 2) % 7)
   burst({ t, noise: 'pink', f: 260, f2: 4200, q: 0.7, a: 0.12, d: 0.6, gain: 0.25 })
   for (const n of [0, 4, 7]) modal({ t: t + 0.05, f: 523 * root * semi(n), modes: TROPHY, gain: 0.08, beat: 3, verb: 0.35 })
   ;[0, 4, 7, 12, 16, 19].forEach((n, k) => modal({ t: t + 0.12 + k * 0.06, f: C6 * root * semi(n), modes: GLOCK, gain: 0.09, strike: 0.08, verb: 0.3, pan: (k / 5 - 0.5) * 0.6 }))
-  const n = COARSE_POINTER ? 7 : 12
+  const n = COARSE_POINTER ? 5 : 9
   for (let k = 0; k < n; k++) modal({ t: t + 0.3 + k * rnd(0.035, 0.06), f: vary(2600, 0.12), modes: COIN, gain: 0.05, beat: 4, pan: rnd(-0.7, 0.7), verb: 0.15 })
-  applause(1.4, 0.45, t + 0.2)
+  applause(1.4, 0.4, t + 0.2)
 }
 
 // Rolling past your best distance.
 export function best() {
-  if (!ok() || !voice(2, 4)) return
+  if (!ok() || !stinger(0.5) || !voice(2, 4)) return
   const t = now()
   ;[0, 7, 12, 16, 19, 24].forEach((n, k) => modal({ t: t + k * 0.055, f: C6 * semi(n), modes: GLOCK, gain: 0.1, strike: 0.1, verb: 0.35 }))
   tone({ t, type: 'sawtooth', f: 523, f2: 1046, glide: 0.3, d: 0.4, gain: 0.03, lp: 3000 })
@@ -159,4 +160,63 @@ export function start() {
   const t = now()
   burst({ t, noise: 'pink', f: 300, f2: 3400, q: 0.8, a: 0.2, d: 0.6, gain: 0.32 })
   ;[0, 7, 12].forEach((n, k) => modal({ t: t + 0.08 + k * 0.07, f: C6 * semi(n), modes: GLOCK, gain: 0.08, strike: 0.08, verb: 0.3 }))
+}
+
+// A boost pad: a turbo "vwoom" sweeping up, a zap and a bright chime.
+export function boost(k = 1) {
+  if (!ok() || !limit('boost', 90) || !voice(1, 3)) return
+  const t = now()
+  tone({ t, type: 'sawtooth', f: 140, f2: 760, glide: 0.35, a: 0.01, d: 0.45, gain: 0.05 * k, lp: 2400, verb: 0.15 })
+  tone({ t, type: 'square', f: 70, f2: 380, glide: 0.35, a: 0.01, d: 0.4, gain: 0.025 * k, lp: 900 })
+  burst({ t, noise: 'pink', f: 500, f2: 5200, q: 0.9, a: 0.04, d: 0.45, gain: 0.28 * k })
+  modal({ t: t + 0.08, f: C6 * semi(7), modes: GLOCK, gain: 0.07, strike: 0.06, verb: 0.3 })
+}
+
+// Into a loop-the-loop: a deep swoop and the wind turning over.
+export function loopTheLoop() {
+  if (!ok() || !limit('loop', 800) || !voice(2, 2)) return
+  const t = now()
+  burst({ t, noise: 'pink', f: 200, f2: 1800, q: 0.7, a: 0.5, d: 1.2, gain: 0.3 })
+  tone({ t, type: 'triangle', f: 220, f2: 660, glide: 0.9, a: 0.2, d: 0.9, gain: 0.05, verb: 0.4 })
+  tone({ t: t + 0.9, type: 'triangle', f: 660, f2: 330, glide: 0.6, a: 0.05, d: 0.6, gain: 0.04, verb: 0.4 })
+}
+
+// First time into a section: a fanfare on top of the section chord.
+// Takes the stinger slot, so the section fanfare that follows it stays quiet.
+export function newArea() {
+  if (!ok() || !stinger(0.3, true) || !voice(3, 5)) return
+  duckMusic(0.5, 1.6)
+  const t = now() + 0.05
+  ;[[0, 0.16], [4, 0.16], [7, 0.16], [12, 0.6]].forEach(([n, d], k) => tone({ t: t + k * 0.13, type: 'sawtooth', f: 392 * semi(n), d, a: 0.01, gain: 0.035, lp: 2600, verb: 0.3 }))
+  ;[12, 16, 19, 24].forEach((n, k) => modal({ t: t + 0.45 + k * 0.06, f: 523 * semi(n), modes: GLOCK, gain: 0.06, strike: 0.05, verb: 0.3, pan: (k / 3 - 0.5) * 0.8 }))
+  applause(1.6, 0.45, t + 0.3)
+}
+
+// A distance milestone: a quick coin sparkle.
+export function milestone() {
+  if (!ok() || !stinger(0.4) || !voice(1.5, 3)) return
+  const t = now()
+  ;[0, 4, 7, 12].forEach((n, k) => modal({ t: t + k * 0.05, f: C6 * semi(n), modes: COIN, gain: 0.07, beat: 4, verb: 0.2 }))
+}
+
+// Through a world portal: a rising whoosh into a big shimmering hit, then a sub drop.
+export function portalWarp() {
+  if (!ok() || !stinger(1.2, true) || !voice(4, 6)) return
+  duckMusic(0.6, 1.8)
+  const t = now()
+  burst({ t, noise: 'pink', f: 160, f2: 5000, q: 0.6, a: 0.6, d: 0.4, gain: 0.28, sweep: 0.9 })
+  for (const n of [0, 7, 12]) tone({ t, type: 'triangle', f: 220 * semi(n), f2: 660 * semi(n), glide: 0.85, a: 0.4, d: 0.5, gain: 0.03, verb: 0.35 })
+  const hit = t + 0.85
+  tone({ t: hit, f: 70, f2: 32, d: 1, gain: 0.32 })
+  ;[0, 4, 7, 12, 16].forEach((n, k) => modal({ t: hit + k * 0.08, f: C6 * semi(n), modes: GLASS, gain: 0.055, verb: 0.45, pan: Math.sin(k) * 0.6 }))
+}
+
+// A cinematic hit for title cards: low boom, cymbal swell, a bright bell.
+export function titleHit(k = 1) {
+  if (!ok() || !stinger(0.7) || !voice(2.5, 5)) return
+  duckMusic(0.4, 1)
+  const t = now()
+  tone({ t, f: 60, f2: 30, d: 1.2, gain: 0.4 * k })
+  burst({ t, noise: 'white', type: 'highpass', f: 4000, a: 0.01, d: 1.4, gain: 0.12 * k, verb: 0.6 })
+  for (const n of [0, 7, 12]) modal({ t: t + 0.02, f: 392 * semi(n), modes: TROPHY, gain: 0.06 * k, beat: 3, verb: 0.5 })
 }

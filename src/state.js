@@ -4,7 +4,7 @@
 // Every purchase spends Wins (there is no premium currency in this game).
 import {
   BEST_PET, CRATE_TUBES, DAILY, ECON, EGGS, GAME_SETTINGS, GIFTS, PASS, PET_INVENTORY, PET_SLOT_PRICES, PET_SLOTS, PETS, REWARD, SHOP, SLIDES,
-  TRAILS, TUBE_CRATES, TUBES,
+  TRAILS, TUBE_CRATES, TUBES, WORLDS,
 } from './config.js'
 
 const fresh = () => ({
@@ -34,7 +34,11 @@ const fresh = () => ({
   giftsClaimed: [],
   rewardAt: REWARD.every, // playtime s when the Reward chest is next ready
   playtime: 0, // s, all sessions
-  bestDistance: 0,
+  bestDistance: 0, // World 1's best run (the leaderboard)
+  worldBest: [0, 0], // best runs in Worlds 2 and 3
+  worldsUnlocked: 1, // worlds opened by flying through the end portals (1..WORLDS.length)
+  reached: [0, 0, 0], // furthest section ever entered per world (first-reach rewards)
+  introSeen: false, // the first-join cutscene has played
   runs: 0,
   totalWins: 0,
   autoslide: false,
@@ -49,7 +53,7 @@ export const session = { time: 0 } // s played this session
 const SAVED = [
   'wins', 'slide', 'totalWins', 'rebirths', 'level', 'xp', 'passXp', 'passClaimed', 'tube', 'tubesOwned', 'slidesOwned', 'trail', 'trailsOwned',
   'passes', 'discovered', 'pets', 'nextUid', 'petSlotsBought', 'bonusSlots', 'galaxySold', 'bestSold', 'giftTime', 'giftsClaimed', 'rewardAt',
-  'playtime', 'bestDistance', 'runs', 'autoslide', 'settings',
+  'playtime', 'bestDistance', 'runs', 'autoslide', 'settings', 'worldBest', 'worldsUnlocked', 'reached', 'introSeen',
 ]
 // The browser save also keeps the local daily calendar (the server owns it otherwise).
 export function snapshot(local = false) {
@@ -68,6 +72,10 @@ export function hydrate(doc) {
   for (const [k, v] of Object.entries(d.settings ?? {})) if (k in st) st[k] = typeof v === 'number' ? v > 0 : !!v
   S.settings = st
   if (!S.dailyLocal || typeof S.dailyLocal !== 'object') S.dailyLocal = f.dailyLocal
+  // Saves from before the worlds: a player who has already played has seen enough of the park
+  // to skip the intro, and the sections they had already passed don't pay out again.
+  if (d.introSeen === undefined && (S.runs > 0 || S.playtime > 300)) S.introSeen = true
+  if (d.reached === undefined && S.bestDistance > 0) S.reached = [WORLDS[0].sections.filter((x) => x.start <= S.bestDistance).length - 1, 0, 0]
   validate()
   // Everything drawn from the save refreshes (worn tube, trail, pets, slides, HUD, windows).
   for (const kind of ['load', 'tubes', 'trails', 'pets', 'slides', 'settings', 'autoslide', 'daily']) emit(kind)
@@ -85,6 +93,10 @@ function validate() {
   while (equippedPets().length > petSlots()) equippedPets().at(-1).eq = false
   S.passes = Object.fromEntries(Object.entries(S.passes).filter(([k, v]) => v && SHOP.passes.some((p) => p.id === k)))
   S.level = Math.max(1, Math.floor(S.level))
+  S.worldsUnlocked = Math.min(WORLDS.length, Math.max(1, Math.floor(Number(S.worldsUnlocked) || 1)))
+  S.worldBest = WORLDS.slice(1).map((_, i) => Math.max(0, Number(S.worldBest?.[i]) || 0))
+  S.reached = WORLDS.map((w, i) => Math.min(w.sections.length - 1, Math.max(0, Math.floor(Number(S.reached?.[i]) || 0))))
+  S.introSeen = S.introSeen === true
 }
 
 // --- Events ---------------------------------------------------------------------------
@@ -212,11 +224,12 @@ export function skipRebirth() {
 
 // --- Training slides -------------------------------------------------------------------------
 export function slideUnlocked(def) {
+  if (def.world && S.worldsUnlocked < def.world) return false
   if (def.price) return S.slidesOwned.includes(def.id)
-  return S.rebirths >= def.rebirths
+  return S.rebirths >= (def.rebirths ?? 0)
 }
 export function buySlide(def) {
-  if (!def.price || S.slidesOwned.includes(def.id) || !spend(def.price)) return false
+  if (!def.price || S.slidesOwned.includes(def.id) || (def.world && S.worldsUnlocked < def.world) || !spend(def.price)) return false
   S.slidesOwned.push(def.id)
   emit('slides', def.id)
   return true
@@ -603,14 +616,40 @@ export function tickPlaytime(dt) {
   if (Math.floor(session.time) !== before) emit('second')
 }
 
-// The lane: a finished run pays out.
-export function finishRun(distance, wins) {
+// --- Worlds -------------------------------------------------------------------------------------
+// Best run in world wi (0-based; World 1's is bestDistance, the leaderboard's).
+export const bestIn = (wi = 0) => (wi === 0 ? S.bestDistance : S.worldBest[wi - 1] ?? 0)
+// Furthest section ever entered in world wi.
+export const reachedIn = (wi = 0) => S.reached[wi] ?? 0
+export function markReached(wi, i) {
+  if (i <= reachedIn(wi)) return
+  S.reached[wi] = i
+  emit('reached', { wi, i })
+}
+// Opens world n (1-based). True the first time.
+export function unlockWorld(n) {
+  if (n > WORLDS.length || S.worldsUnlocked >= n) return false
+  S.worldsUnlocked = n
+  emit('worlds', n)
+  emit('slides') // the world's training slides open with it
+  return true
+}
+export function markIntroSeen() {
+  if (S.introSeen) return
+  S.introSeen = true
+  emit('intro')
+}
+
+// The lane: a finished run pays out (wi: the world it was in).
+export function finishRun(distance, wins, wi = 0) {
   S.runs++
-  if (distance > S.bestDistance) S.bestDistance = distance
+  if (wi === 0) {
+    if (distance > S.bestDistance) S.bestDistance = distance
+  } else if (distance > (S.worldBest[wi - 1] ?? 0)) S.worldBest[wi - 1] = distance
   S.passXp += PASS.xpPerRun
   addWins(wins)
   addXp(ECON.xpPerRun)
-  emit('run', { distance, wins })
+  emit('run', { distance, wins, wi })
 }
 
 export function setAutoslide(on) {
@@ -624,4 +663,4 @@ export function setSetting(key, value) {
 }
 export const setting = (key) => S.settings[key] !== false
 
-export const worldUnlocked = () => S.slide >= ECON.worldUnlock
+export const worldUnlocked = (n = 2) => S.worldsUnlocked >= n
