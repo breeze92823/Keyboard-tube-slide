@@ -1,26 +1,25 @@
 // Colyseus link to ../Keyboard-tube-slide-backend (room "world").
-// Signed-in players' progress lives on the server: on join it answers with `progress` (the saved
-// doc -> state.hydrate), `noProgress` (new account, guest or no database: keep the current state
-// and save it) or `serverError` (the save could not be read: never overwrite it). From then on
-// state.snapshot() is sent as `saveProgress` whenever it changed, at most every NET.saveEvery s,
-// and when the tab hides or closes.
-// Guests (not signed in to Bloxity), and everyone when no server is reachable, keep their progress
-// in this browser instead (localStorage, NET.localSave); it is loaded at start. A guest who signs
-// in to a NEW account brings that progress along (noProgress keeps the current state); an account
-// that has a save loads it instead. Signing out goes back to the browser's guest save.
+// Progress lives only on the server, and only for signed-in players: guests' progress is not saved
+// at all, and the browser keeps no save. On join the server answers with `progress` (the saved doc
+// -> state.hydrate), `noProgress` (new account, guest or no database: keep the current state, and
+// save it when `persist`) or `serverError` (the save could not be read: never overwrite it). From
+// then on state.snapshot() is sent as `saveProgress` whenever it changed, at most every
+// NET.saveEvery s, and when the tab hides or closes.
+// A guest who signs in to a NEW account brings this visit's progress along; an account that has a
+// save loads it instead. Signing out starts a fresh guest.
+// A save an older version left in localStorage (NET.legacySave) goes into a new account that is
+// signed in from the start; guests don't load it.
 // The server also owns the Daily Reward calendar of signed-in players (`daily`, claimDaily /
 // dailySkip; installed as state's daily provider), sends the hub's leaderboards and the roster
 // (other players in the room = the Friend Boost, drawn by remotePlayers.js). What the others see
 // of this player (setPresence) goes out as `pose` / `loadout` / `setAvatar` when it changes.
-// Never throws and never blocks play: without a server the game runs on the browser save.
+// Never throws and never blocks play.
 import { Client } from '@colyseus/sdk'
 import { DEV_MODE, NET, SERVER_URL } from './config.js'
 import { emit, hydrate, setDailyProvider, setFriends, setKnobs, snapshot } from './state.js'
 import { authState, canResolveServer, getPfp, getToken, launchRoomId, locateRoom, reportPlayer, resolveServerEndpoint, subscribeAuth, updateRoom } from './bloxity.js'
 
-export const net = { room: null, connected: false, hydrated: false, daily: null, leaderboard: null, localAway: 0 }
-// Whether this session's progress lives on the server (offline rewards then come from there).
-export const ownsProgress = () => serverOwned
+export const net = { room: null, connected: false, hydrated: false, daily: null, leaderboard: null }
 
 // --- Identity ---------------------------------------------------------------------
 // Signed-in players use their Bloxity id; everyone else a per-browser guest id (never saved on
@@ -51,35 +50,25 @@ const isGuestId = (id) => id.startsWith('guest-')
 const credentials = () => ({ ...identity(), token: getToken(), pfp: getPfp() })
 const identityKey = () => `${identity().userId}${getToken() ? '+token' : ''}`
 
-// --- Browser save (guests, or no server) -------------------------------------------
 export const hasServer = () => !!(SERVER_URL || canResolveServer())
-function localLoad() {
+
+// --- Old browser saves --------------------------------------------------------------
+// Read-only: nothing writes progress to the browser any more.
+function legacyLoad() {
   try {
-    const raw = localStorage.getItem(NET.localSave)
+    const raw = localStorage.getItem(NET.legacySave)
     return raw ? JSON.parse(raw) : null
   } catch {
     return null
   }
 }
-let lastLocal = ''
-function localSave() {
-  try {
-    const snap = JSON.stringify(snapshot(true))
-    if (snap === lastLocal) return
-    lastLocal = snap
-    localStorage.setItem(NET.localSave, snap)
-  } catch {
-    // Private mode / storage full: this session's progress lasts the page.
-  }
-}
-
 // --- Saving -----------------------------------------------------------------------
 let lastSaved = ''
 let savedAt = 0
 let sentId = ''
 let sentKey = ''
 let loadedId = ''
-let serverOwned = false // this session's progress lives in the server account (it persists there)
+let serverOwned = false // the server stores this session's saves
 
 function send(type, payload) {
   try {
@@ -88,19 +77,14 @@ function send(type, payload) {
     console.warn('[net] send failed', type, err)
   }
 }
-function serverSave() {
+// Sends the progress if it changed (only once the identity's save has been read).
+export function saveNow() {
+  savedAt = performance.now()
   if (!net.connected || !net.hydrated || !serverOwned) return
   const snap = JSON.stringify(snapshot())
   if (snap === lastSaved) return
   lastSaved = snap
   send('saveProgress', JSON.parse(snap))
-}
-// Saves where the current identity's progress lives: the server account once it has loaded, the
-// browser otherwise (a signed-in player's account progress never goes into the guest save).
-export function saveNow() {
-  savedAt = performance.now()
-  if (serverOwned && net.connected && net.hydrated) serverSave()
-  else if (!serverOwned) localSave()
 }
 
 // --- Daily Reward requests --------------------------------------------------------------
@@ -133,7 +117,7 @@ function setDaily(d) {
   net.daily = { unlocked: d.unlocked, claimed: d.claimed, nextAt: d.nextAt }
   emit('daily')
 }
-// The calendar the Daily window shows while a signed-in player's server save is loaded.
+// The calendar the Daily window shows while the server save is loaded.
 let refreshAsked = 0
 const serverDaily = {
   view() {
@@ -154,7 +138,7 @@ const serverDaily = {
     return r?.ok ? { ok: true, days: r.days } : { ok: false, reason: r?.reason ?? 'offline', days: [] }
   },
 }
-// Only where the server stores it: otherwise (guest, no database) a reload would reset it.
+// Only where the server stores it: otherwise (no database) a reload would reset it.
 const useServerDaily = () => setDailyProvider(net.daily && net.hydrated && serverOwned ? serverDaily : null)
 
 // --- Presence ---------------------------------------------------------------------
@@ -201,9 +185,12 @@ function attach(room) {
   room.onMessage('noProgress', (msg) => {
     net.hydrated = true
     keepClock(msg)
+    const firstLoad = !loadedId
     loadedId = sentId
-    // A new account takes the current progress along; with no database the browser keeps it.
     serverOwned = msg?.persist === true
+    // A new account takes an old browser save along (otherwise the current progress).
+    const old = serverOwned && firstLoad ? legacyLoad() : null
+    if (old) hydrate(old)
     lastSaved = ''
     useServerDaily()
     saveNow()
@@ -286,7 +273,7 @@ async function connect() {
     attach(room)
     updateRoom(relay ? `${relay}~${room.roomId}` : room.roomId)
   } catch (err) {
-    console.info(`[net] could not reach the server (retrying in ${retryIn}s); playing on the browser save`, err?.message ?? err)
+    console.info(`[net] could not reach the server (retrying in ${retryIn}s); progress is not saved yet`, err?.message ?? err)
     setTimeout(connect, retryIn * 1000)
     retryIn = Math.min(retryIn * 2, NET.retryMax)
   } finally {
@@ -320,14 +307,9 @@ setInterval(() => {
 }, 1000)
 
 export function initNet() {
-  // The browser save first: a guest plays on it; a signed-in player until the server answers.
-  const local = localLoad()
-  if (local) hydrate(local)
-  // A guest's time away comes from the browser save (the server measures everyone else's).
-  net.localAway = Number.isFinite(local?.seenAt) ? Math.max(0, (Date.now() - local.seenAt) / 1000) : 0
   window.addEventListener('pagehide', saveNow)
   document.addEventListener('visibilitychange', () => document.hidden && saveNow())
-  if (!hasServer()) return console.info('[net] no server configured; progress is kept in this browser')
+  if (!hasServer()) return console.info('[net] no server configured; progress is not saved')
   subscribeAuth((s) => {
     if (!s.ready) return
     if (!net.connected) return void connect()
@@ -340,10 +322,10 @@ export function initNet() {
     saveNow()
     net.hydrated = false
     setDailyProvider(null)
-    // Signed out: back to this browser's guest save (the account's progress stays on the server).
+    // Signed out: the account's progress stays on the server; this is a fresh guest.
     if (isGuestId(id.userId)) {
       serverOwned = false
-      hydrate(localLoad())
+      hydrate({ introSeen: true })
     }
     sentId = id.userId
     send('identify', credentials())

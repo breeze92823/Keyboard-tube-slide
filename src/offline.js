@@ -1,14 +1,13 @@
 // Offline rewards: come back after a break and a "Welcome Back!" window pays for the time away
-// (OFFLINE in config). Signed-in players' time away is measured and held by the server (net.js
-// `offline` / claimOfflineServer, backend offline.ts) so it can only be claimed once; guests' comes
-// from the browser save. The window counts the rewards up, shows how much of the 8 h cap was used,
+// (OFFLINE in config). The time away is measured and held by the server (net.js `offline` /
+// claimOfflineServer, backend offline.ts) so it can only be claimed once. The window counts the rewards up, shows how much of the 8 h cap was used,
 // and offers x2 for a rewarded ad when Boxity has one. Closing it claims the normal amount, so
 // nothing is ever lost by tapping X.
 import './offline.css'
 import { OFFLINE } from './config.js'
 import { S, eggDef, grant, offlineReward, on } from './state.js'
 import { createWindow, uiButton } from './uiWindow.js'
-import { claimOfflineServer, net, ownsProgress, saveNow, verifyAdReward } from './net.js'
+import { claimOfflineServer, saveNow, verifyAdReward } from './net.js'
 import { adsAvailable, showRewarded } from './bloxity.js'
 import { eggThumb, tubeThumb } from './thumbs.js'
 import { ICONS } from './hudIcons.js'
@@ -28,7 +27,7 @@ function away(seconds) {
 
 // busy(): true while something else owns the screen (intro, a run, another window, hatching).
 export function createOffline({ busy }) {
-  let offer = null // { seconds, server }
+  let offer = null // { seconds }
   let claimed = false
   let claiming = false
   let reward = null
@@ -74,20 +73,18 @@ export function createOffline({ busy }) {
     if (claimed || claiming || !offer) return
     claiming = true
     try {
-      // The server owns a signed-in player's offline time: it has to agree first.
-      if (offer.server) {
-        const r = await claimOfflineServer()
-        if (!r?.ok) {
-          if (r?.reason === 'none') offer = null // already claimed elsewhere
-          else {
-            toast("Couldn't reach the server. Your offline rewards are kept for later!", 'bad')
-            retryAt = performance.now() + 60_000
-          }
-          if (win.isOpen() && !offer) win.close()
-          return
+      // The server owns the offline time: it has to agree first.
+      const r = await claimOfflineServer()
+      if (!r?.ok) {
+        if (r?.reason === 'none') offer = null // already claimed elsewhere
+        else {
+          toast("Couldn't reach the server. Your offline rewards are kept for later!", 'bad')
+          retryAt = performance.now() + 60_000
         }
-        reward = offlineReward(r.seconds)
+        if (win.isOpen() && !offer) win.close()
+        return
       }
+      reward = offlineReward(r.seconds)
       claimed = true
       const k = double ? 2 : 1
       const out = grant({ type: 'bundle', items: [{ type: 'slide', n: reward.slide * k }, { type: 'wins', n: reward.wins * k }, ...(reward.egg ? [{ type: 'egg', egg: reward.egg }] : [])] })
@@ -100,7 +97,7 @@ export function createOffline({ busy }) {
       sfx.gift('trophy')
       toast(`Welcome back! ${out.text.join('  ')}`, 'good')
       offer = null
-      saveNow() // stamps the browser save's time too, so a guest can't claim the same break twice
+      saveNow()
       if (win.isOpen()) win.close()
     } finally {
       claiming = false
@@ -120,22 +117,12 @@ export function createOffline({ busy }) {
     }
   }
 
-  // Offers: from the server (signed in), or from the browser save once the save is known.
+  // Offers come from the server.
   on('offlineOffer', (o) => {
     offer = o
     claimed = false
   })
-  let localChecked = false
   return {
-    // Called once the save is known (main.js): guests get their browser-measured time away.
-    saveKnown() {
-      if (localChecked) return
-      localChecked = true
-      if (!ownsProgress() && !offer && net.localAway >= OFFLINE.minAway && S.introSeen) {
-        offer = { seconds: Math.min(net.localAway, OFFLINE.maxHours * 3600), server: false }
-        claimed = false
-      }
-    },
     update() {
       if (offer && !claimed && !claiming && !win.isOpen() && performance.now() > retryAt && !busy()) win.open()
     },

@@ -33,8 +33,9 @@ export const NET = {
   rideDrawDistance: 700, // riders are seen further down the slide
   friendsMax: 10, // other players in the room counted for the Friend Boost
   requestTimeout: 6, // s a daily claim waits for the server's answer
-  localSave: 'tube-slide.save.v1', // the browser save (guests / no server)
+  legacySave: 'tube-slide.save.v1', // old browser saves: only read, for a new account
   guestKey: 'tube-slide.guest',
+  introSeenKey: 'tube-slide.intro-seen', // this browser has watched the cutscene (guests have no save)
   devKey: 'tube-slide.dev',
 }
 
@@ -511,7 +512,7 @@ export const MILESTONES = { every: 250, runs: 1.5, eggEvery: 4 }
 // ticked on its own at `slideShare` of the rate, and Wins as if a best run had been ridden every
 // `runEvery` s at `winsShare`, for up to `maxHours`. Away `eggAfter` s or more adds a free egg.
 // "x2" watches a rewarded ad (Boxity) for double.
-export const OFFLINE = { minAway: 300, maxHours: 8, slideShare: 0.12, winsShare: 0.08, runEvery: 60, eggAfter: 7200 }
+export const OFFLINE = { maxHours: 8, slideShare: 0.12, winsShare: 0.08, runEvery: 60, eggAfter: 7200 }
 
 // Boost pads: glowing chevrons on the slide. Riding over one surges the tube forward (time runs
 // `surge` x faster for `time` s) and adds `wins` to the run's Wins multiplier, so steering pays.

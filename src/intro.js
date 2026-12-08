@@ -1,4 +1,6 @@
-// The first-join cutscene (plays once; S.introSeen is saved with the progress, server or browser).
+// The first-join cutscene (plays once; remembered as soon as it starts playing, so leaving halfway
+// does not replay it: S.introSeen on the server for accounts, plus a flag in this browser, which is
+// all a guest has since guest progress is not saved).
 // Shots: a crane over the park to the Slide Zone's mouth where the player waits with a few other
 // riders -> everyone launches and races all the way down World 1 (the real slide, sped up) and
 // through the portal at the end -> a chase down World 2's frosty spiral that pulls out to the whole
@@ -6,12 +8,12 @@
 // out. Letterbox bars, title cards, a skip button, and the music at full drive throughout.
 import { Group, Matrix4, Vector3 } from 'three'
 import './intro.css'
-import { INTRO, WORLDS } from './config.js'
+import { INTRO, NET, WORLDS } from './config.js'
 import { pathFor, makeFrame, profile } from './slidePath.js'
 import { buildDefaultCharacter, loadBaseCharacter } from './avatar/character.js'
 import { disposeAnimator, makeAnimator } from './avatar/animator.js'
 import { createFollowers } from './follow.js'
-import { S, markIntroSeen, trailDef, tubeDef } from './state.js'
+import { S, markIntroSeen, on, trailDef, tubeDef } from './state.js'
 import { label } from './propkit.js'
 import { player, resetPlayer } from './player.js'
 import { syncYawToPlayer } from './camera.js'
@@ -28,6 +30,22 @@ const SIT = LANE.keyHeight + 0.02
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
 const ease = (x) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2)
 const lerp = (a, b, k) => a + (b - a) * k
+
+// Whether someone has played in this browser before (an old browser save counts too).
+function seenHere() {
+  try {
+    return !!(localStorage.getItem(NET.introSeenKey) || localStorage.getItem(NET.legacySave))
+  } catch {
+    return false
+  }
+}
+function rememberHere() {
+  try {
+    localStorage.setItem(NET.introSeenKey, '1')
+  } catch {
+    // Storage blocked: a guest will see it again.
+  }
+}
 
 // --- Riders who come along ---------------------------------------------------------------------
 function makeRider(scene, def) {
@@ -110,7 +128,7 @@ export function createIntro({ scene, camera, worlds, playerGroup }) {
   }
 
   // --- State -----------------------------------------------------------------------------------
-  const st = { on: false, shot: '', t: 0, riders: [], camPos: new Vector3(), camLook: new Vector3(), done: false }
+  const st = { on: false, shot: '', t: 0, riders: [], camPos: new Vector3(), camLook: new Vector3() }
   const P1 = pathFor(0)
   const hold = () => {} // player.driven while the camera is elsewhere: the player stands still
   const look = new Vector3()
@@ -131,8 +149,8 @@ export function createIntro({ scene, camera, worlds, playerGroup }) {
   const tap = $('.in-tap')
   function start() {
     if (st.on || S.introSeen) return
+    if (seenHere()) return markIntroSeen()
     st.on = true
-    st.done = false
     ov.hidden = false
     document.body.classList.add('intro-on')
     black.classList.add('on')
@@ -159,6 +177,9 @@ export function createIntro({ scene, camera, worlds, playerGroup }) {
     tap.hidden = true
     shotHub()
     black.classList.remove('on')
+    markIntroSeen()
+    rememberHere()
+    saveNow()
   }
   // The tap itself unlocks the audio (core.js listens for it); the context needs a moment.
   tap.addEventListener('click', () => {
@@ -282,6 +303,8 @@ export function createIntro({ scene, camera, worlds, playerGroup }) {
   }
   $('.in-skip').addEventListener('click', finish)
   $('.in-go').addEventListener('click', finish)
+  // Another save loaded meanwhile (signed in) and that player has seen it: stop.
+  on('load', () => S.introSeen && finish())
 
   // --- Cameras -----------------------------------------------------------------------------------
   const cf = makeFrame()
@@ -345,12 +368,6 @@ export function createIntro({ scene, camera, worlds, playerGroup }) {
   // --- Per frame: returns true while the intro owns the camera ---------------------------------
   function update(dt, t) {
     if (!st.on) return false
-    if (S.introSeen && !st.done) {
-      // A save from elsewhere says this player has seen it (a slow server load): stop.
-      st.done = true
-      finish()
-      return false
-    }
     st.t += dt
     updateRiders(dt, t)
     const o = P1.START

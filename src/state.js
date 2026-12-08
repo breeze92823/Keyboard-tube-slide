@@ -29,7 +29,7 @@ const fresh = () => ({
   bonusSlots: 0, // equip slots from rewards (Daily day 3)
   galaxySold: 0,
   bestSold: 0,
-  dailyLocal: { day: 0, last: -1, claimed: [] }, // the calendar when no server keeps it (guests)
+  dailyLocal: { day: 0, last: -1, claimed: [] }, // the calendar when no server keeps it (this page only)
   giftTime: 0, // s played this Playtime Rewards round
   giftsClaimed: [],
   rewardAt: REWARD.every, // playtime s when the Reward chest is next ready
@@ -55,18 +55,12 @@ const SAVED = [
   'passes', 'discovered', 'pets', 'nextUid', 'petSlotsBought', 'bonusSlots', 'galaxySold', 'bestSold', 'giftTime', 'giftsClaimed', 'rewardAt',
   'playtime', 'bestDistance', 'runs', 'autoslide', 'settings', 'worldBest', 'worldsUnlocked', 'reached', 'introSeen',
 ]
-// The browser save also keeps the local daily calendar and when it was written (offline rewards
-// for guests; the server keeps both otherwise).
-export function snapshot(local = false) {
+export function snapshot() {
   const out = { v: 2 }
   for (const k of SAVED) out[k] = S[k]
-  if (local) {
-    out.dailyLocal = S.dailyLocal
-    out.seenAt = Date.now()
-  }
   return JSON.parse(JSON.stringify(out))
 }
-// Loads a save (a server doc or the browser save; null = a fresh player) over the current state.
+// Loads a save (a server doc or an old browser save; null = a fresh player) over the current state.
 export function hydrate(doc) {
   const f = fresh()
   const d = doc && typeof doc === 'object' ? doc : {}
@@ -76,9 +70,10 @@ export function hydrate(doc) {
   for (const [k, v] of Object.entries(d.settings ?? {})) if (k in st) st[k] = typeof v === 'number' ? v > 0 : !!v
   S.settings = st
   if (!S.dailyLocal || typeof S.dailyLocal !== 'object') S.dailyLocal = f.dailyLocal
-  // Saves from before the worlds: a player who has already played has seen enough of the park
-  // to skip the intro, and the sections they had already passed don't pay out again.
-  if (d.introSeen === undefined && (S.runs > 0 || S.playtime > 300)) S.introSeen = true
+  // A player who has already earned something never gets the first-join cutscene (neither do long
+  // visits saved before it existed). Saves from before the worlds: the sections already passed
+  // don't pay out again.
+  if (S.runs > 0 || S.slide > 0 || S.totalWins > 0 || S.rebirths > 0 || (d.introSeen === undefined && S.playtime > 300)) S.introSeen = true
   if (d.reached === undefined && S.bestDistance > 0) S.reached = [WORLDS[0].sections.filter((x) => x.start <= S.bestDistance).length - 1, 0, 0]
   validate()
   // Everything drawn from the save refreshes (worn tube, trail, pets, slides, HUD, windows).
