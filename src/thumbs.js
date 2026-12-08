@@ -1,6 +1,6 @@
 import { AmbientLight, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderTarget, SRGBColorSpace, Box3, Vector3 } from 'three'
 import { buildEgg, buildPet, buildTube } from './models.js'
-import { TUBES } from './config.js'
+import { CRATE_TUBES, TUBES } from './config.js'
 
 // Portrait images of pets, eggs and tubes for the UI, rendered once with the game's
 // own renderer into a small render target and copied to data URLs (cached).
@@ -68,17 +68,19 @@ function toUrl(c) {
   return c ? c.toDataURL('image/png') : ''
 }
 
-export function petThumb(id, silhouette = false) {
-  const k = `pet|${id}|${silhouette}`
+function silhouette(c) {
+  const ctx = c.getContext('2d')
+  ctx.globalCompositeOperation = 'source-in'
+  ctx.fillStyle = '#0d0d16'
+  ctx.fillRect(0, 0, SIZE, SIZE)
+}
+
+export function petThumb(id, dark = false) {
+  const k = `pet|${id}|${dark}`
   if (cache.has(k)) return cache.get(k)
   const c = render(buildPet(id))
   if (!c) return ''
-  if (silhouette) {
-    const ctx = c.getContext('2d')
-    ctx.globalCompositeOperation = 'source-in'
-    ctx.fillStyle = '#0d0d16'
-    ctx.fillRect(0, 0, SIZE, SIZE)
-  }
+  if (dark) silhouette(c)
   const url = toUrl(c)
   cache.set(k, url)
   return url
@@ -92,12 +94,19 @@ export function eggThumb(color) {
   return url
 }
 
-export function tubeThumb(id) {
-  const k = `tube|${id}`
+// The black tube every trail card shows (the trail's swoosh is drawn behind it in CSS).
+const TRAIL_TUBE = { id: 'trailTube', kind: 'ring', colors: ['#1d1f26', '#3a3d48'], shine: true }
+// Any tube: shop (TUBES), crate (CRATE_TUBES) or 'trailTube'. `dark` = a black silhouette.
+export function tubeThumb(id, dark = false) {
+  const k = `tube|${id}|${dark}`
   if (cache.has(k)) return cache.get(k)
-  const t = buildTube(TUBES.find((x) => x.id === id) ?? TUBES[0])
+  const def = id === 'trailTube' ? TRAIL_TUBE : TUBES.find((x) => x.id === id) ?? CRATE_TUBES.find((x) => x.id === id) ?? TUBES[0]
+  const t = buildTube(def)
   t.rotation.x = 0.5
-  const url = toUrl(render(t))
+  const c = render(t)
+  if (!c) return ''
+  if (dark) silhouette(c)
+  const url = toUrl(c)
   cache.set(k, url)
   return url
 }

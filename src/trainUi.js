@@ -9,7 +9,7 @@
 import './trainUi.css'
 import { COARSE_POINTER } from './config.js'
 import { ICONS } from './hudIcons.js'
-import { S, on } from './state.js'
+import { S, on, setting } from './state.js'
 import { tubeThumb } from './thumbs.js'
 import { counterPoint } from './hud.js'
 import { burst } from './juice.js'
@@ -187,7 +187,7 @@ export function createTrainUi(hooks) {
   let landed = 0
   // A tube icon + "+N" rising from screen point (x, y). kind: 'tick' | 'tap' | 'bonus'.
   function gainPop(x, y, text, kind = 'tick') {
-    if (pops >= MAX_POPS) return
+    if (pops >= MAX_POPS || !setting('popups')) return
     pops++
     const e = h(`<span class="trn-pop ${kind}"><img alt="" src="${tubeSrc}"><span class="ot">${text}</span></span>`)
     const jx = rnd(-70, 70)

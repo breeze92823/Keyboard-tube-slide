@@ -54,7 +54,7 @@ function texture(c, repeatU = 1) {
 
 // --- Tubes ----------------------------------------------------------------------------
 // Torus UVs: u runs round the ring, v round the tube (v = 0.25 is the top surface).
-function paintTube(kind, [a, b]) {
+function paintTube(kind, [a, b], parts = {}) {
   const w = 256
   const h = 128
   const c = document.createElement('canvas')
@@ -64,7 +64,23 @@ function paintTube(kind, [a, b]) {
   const rand = mulberry32(kind.length * 97 + 13)
   ctx.fillStyle = a
   ctx.fillRect(0, 0, w, h)
-  if (kind === 'stripe') {
+  if (kind === 'critter') {
+    // Animal floats: a lighter band round the top, plus stripes / patches / flakes.
+    ctx.fillStyle = b
+    ctx.globalAlpha = parts.stripes ? 1 : 0.35
+    if (parts.stripes) for (let i = 0; i < 10; i += 2) ctx.fillRect((i / 10) * w, 0, w / 10, h)
+    else ctx.fillRect(0, h * 0.16, w, h * 0.18)
+    ctx.globalAlpha = 1
+    if (parts.patches || parts.flakes || parts.stars || parts.shell) {
+      for (let i = 0; i < 22; i++) {
+        ctx.fillStyle = parts.stars ? '#ffffff' : parts.shell ? b : parts.flakes ? '#ffffff' : b
+        ctx.beginPath()
+        const r = parts.stars ? 2 + rand() * 2 : parts.flakes ? 3 + rand() * 3 : 7 + rand() * 6
+        ctx.arc(rand() * w, rand() * h, r, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+  } else if (kind === 'stripe') {
     for (let i = 0; i < 8; i += 2) {
       ctx.fillStyle = b
       ctx.fillRect((i / 8) * w, 0, w / 8, h)
@@ -148,14 +164,14 @@ function eye(parent, x, y, z, s = 1) {
 export function buildTube(def) {
   const g = new Group()
   const [a, b] = def.colors
-  const tex = mat(`tubeTex|${def.id}`, () => texture(paintTube(def.kind, def.colors)))
+  const tex = mat(`tubeTex|${def.id}`, () => texture(paintTube(def.kind, def.colors, def.parts)))
   const ringMat = mat(`tubeMat|${def.id}`, () =>
     new MeshStandardMaterial({
       map: tex,
       roughness: def.shine ? 0.18 : 0.32,
       metalness: def.shine ? 0.55 : 0,
-      emissive: def.kind === 'galaxy' ? '#3a1a9a' : '#000000',
-      emissiveIntensity: def.kind === 'galaxy' ? 0.6 : 0,
+      emissive: def.kind === 'galaxy' ? '#3a1a9a' : def.glow ? def.colors[0] : '#000000',
+      emissiveIntensity: def.kind === 'galaxy' ? 0.6 : def.glow ? 0.22 : 0,
     }),
   )
   const ring = add(g, geo('torus', () => new TorusGeometry(0.6, 0.24, 18, 40)), ringMat)
@@ -201,6 +217,8 @@ export function buildTube(def) {
     const tail = add(g, geo('stail', () => new ConeGeometry(0.2, 0.4, 3)), std(a), 0, 0.15, -0.95)
     tail.rotation.x = -Math.PI / 2
     tail.scale.set(0.35, 1, 1.4)
+  } else if (def.kind === 'critter') {
+    buildCritter(g, def)
   } else if (def.kind === 'galaxy') {
     // A ring of tiny glowing stars orbiting it.
     const starMat = mat('starMat', () => new MeshBasicMaterial({ color: '#ffffff' }))
@@ -211,6 +229,86 @@ export function buildTube(def) {
   }
   g.userData.kind = def.kind
   return g
+}
+
+// Crate tubes (CRATE_TUBES): an animal head on the front of the ring, `parts` adding ears,
+// wings, fins, claws, tentacles, horns ... in the two colours.
+function buildCritter(g, def) {
+  const [a, b] = def.colors
+  const p = def.parts ?? {}
+  const body = std(a, def.glow ? { emissive: a, emissiveIntensity: 0.2 } : {})
+  const acc = std(b, def.glow ? { emissive: b, emissiveIntensity: 0.25 } : {})
+  const hz = 0.72
+  const hy = 0.28
+  const head = add(g, geo('chead', () => new SphereGeometry(0.3, 18, 14)), body, 0, hy, hz)
+  head.scale.set(1, 0.9, 0.9)
+  if (p.eyesTop) {
+    for (const s of [-1, 1]) {
+      add(g, geo('ceyeb', () => new SphereGeometry(0.11, 12, 10)), body, s * 0.14, hy + 0.27, hz + 0.02)
+      eye(g, s * 0.14, hy + 0.3, hz + 0.1, 1.1)
+    }
+  } else {
+    eye(g, 0.12, hy + 0.08, hz + 0.26, 1.2)
+    eye(g, -0.12, hy + 0.08, hz + 0.26, 1.2)
+  }
+  if (p.patches) for (const s of [-1, 1]) add(g, geo('cpatch', () => new SphereGeometry(0.08, 10, 8)), acc, s * 0.12, hy + 0.08, hz + 0.22).scale.set(1, 0.8, 0.4)
+  if (p.beak) {
+    const bk = add(g, geo('cbeak', () => new ConeGeometry(0.08, 0.2, 8)), std('#ffb21c'), 0, hy - 0.02, hz + 0.34)
+    bk.rotation.x = Math.PI / 2
+  } else add(g, geo('csnout', () => new SphereGeometry(0.1, 12, 10)), acc, 0, hy - 0.06, hz + 0.24).scale.set(1.3, 0.8, 0.7)
+  for (const s of [-1, 1]) {
+    if (p.ears === 'round') add(g, geo('cearr', () => new SphereGeometry(0.09, 10, 8)), acc, s * 0.2, hy + 0.26, hz - 0.04)
+    if (p.ears === 'point') {
+      const e = add(g, geo('cearp', () => new ConeGeometry(0.06, 0.18, 6)), body, s * 0.15, hy + 0.32, hz - 0.04)
+      e.rotation.z = -s * 0.3
+    }
+    if (p.horns) {
+      const h = add(g, geo('chorn', () => new ConeGeometry(0.05, 0.24, 8)), acc, s * 0.13, hy + 0.34, hz - 0.08)
+      h.rotation.set(-0.5, 0, -s * 0.35)
+    }
+    if (p.antennae) {
+      const an = add(g, geo('cant', () => new CylinderGeometry(0.015, 0.015, 0.26, 6)), acc, s * 0.1, hy + 0.38, hz)
+      an.rotation.z = -s * 0.35
+      add(g, geo('cantb', () => new SphereGeometry(0.045, 8, 6)), acc, s * 0.15, hy + 0.5, hz)
+    }
+    if (p.claws) {
+      const c = add(g, geo('cclaw', () => new SphereGeometry(0.16, 12, 10)), body, s * 0.78, 0.22, 0.42)
+      c.scale.set(0.8, 1, 0.55)
+      const cut = add(g, geo('cclawc', () => new ConeGeometry(0.08, 0.18, 6)), body, s * 0.84, 0.36, 0.5)
+      cut.rotation.z = -s * 0.6
+    }
+    if (p.wings) {
+      const w = add(g, rbox(0.6, 0.06, 0.34, 0.03), p.mane ? std('#ffffff') : acc, s * 0.86, 0.32, -0.08)
+      w.rotation.z = s * 0.5
+    }
+  }
+  if (p.mane || p.crest) {
+    const cols = p.mane ? [b, '#ff9ad8', '#9ad8ff'] : ['#ffd21c', '#ff7a1a', '#ff3a1a']
+    for (let i = 0; i < 3; i++) add(g, geo('cmane', () => new SphereGeometry(0.08, 10, 8)), std(cols[i]), 0, hy + 0.3 - i * 0.05, hz - 0.12 - i * 0.1)
+  }
+  if (p.fin) {
+    const fin = add(g, geo('fin', () => new ConeGeometry(0.22, 0.5, 3)), body, 0, 0.42, -0.6)
+    fin.scale.set(0.35, 1, 1.2)
+    add(g, geo('cbelly', () => new SphereGeometry(0.1, 10, 8)), acc, 0.17, hy + 0.14, hz + 0.12).scale.set(1, 0.6, 0.5)
+  }
+  if (p.shell) {
+    const sh = add(g, geo('cshell', () => new SphereGeometry(0.42, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2)), acc, 0, 0.12, -0.5)
+    sh.scale.set(1, 0.55, 1)
+  }
+  if (p.tentacles) {
+    for (let i = 0; i < 6; i++) {
+      const ang = Math.PI + (i - 2.5) * 0.32
+      const t = add(g, geo('ctent', () => new CylinderGeometry(0.06, 0.03, 0.5, 8)), body, Math.sin(ang) * 0.8, 0.02, Math.cos(ang) * 0.8)
+      t.rotation.set(Math.cos(ang) * 1.1, 0, -Math.sin(ang) * 1.1)
+    }
+  }
+  if (p.stars) {
+    const starMat = mat('starMat', () => new MeshBasicMaterial({ color: '#ffffff' }))
+    for (let i = 0; i < 8; i++) {
+      const a2 = (i / 8) * Math.PI * 2
+      add(g, geo('star', () => new SphereGeometry(0.035, 6, 5)), starMat, Math.cos(a2) * 0.95, 0.12 * Math.sin(i * 2), Math.sin(a2) * 0.95).castShadow = false
+    }
+  }
 }
 
 // --- Pets -----------------------------------------------------------------------------
@@ -266,6 +364,22 @@ export function buildPet(id) {
     if (look.beak) {
       const bk = add(g, geo('pbeak', () => new ConeGeometry(0.08, 0.18, 4)), std('#ffb21c'), 0, 0.8, 0.52)
       bk.rotation.x = Math.PI / 2
+    }
+    if (look.fin) {
+      const f = add(g, geo('pfin', () => new ConeGeometry(0.16, 0.36, 3)), accent, 0, 1.3, 0.05)
+      f.scale.set(0.35, 1, 1.2)
+      const t = add(g, geo('ptail', () => new ConeGeometry(0.14, 0.32, 3)), body, 0, 0.42, -0.5)
+      t.rotation.x = -Math.PI / 2
+      t.scale.set(0.35, 1, 1.4)
+      for (let i = 0; i < 3; i++) add(g, rbox(0.06, 0.04, 0.02, 0.01), std('#ffffff'), -0.1 + i * 0.1, 0.7, 0.44)
+    }
+    if (look.spikes) {
+      // A little crown of crystal spikes.
+      const crystal = std('#c08cff', { emissive: '#8a4cff', emissiveIntensity: 0.5, roughness: 0.2 })
+      for (let i = 0; i < 3; i++) {
+        const c = add(g, geo('pspike', () => new ConeGeometry(0.07, 0.3, 5)), crystal, (i - 1) * 0.16, 1.3 + (i === 1 ? 0.06 : 0), 0.06)
+        c.rotation.z = (1 - i) * 0.3
+      }
     }
     if (look.horn) {
       const h = add(g, geo('phorn', () => new ConeGeometry(0.06, 0.3, 10)), std('#ffd84a', { metalness: 0.4, roughness: 0.25 }), 0, 1.3, 0.24)

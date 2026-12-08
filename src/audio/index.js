@@ -16,8 +16,8 @@ function onPress(e) {
   const b = e.target.closest?.('button, [role="button"]')
   if (!b || b.disabled) return
   const pan = Math.max(-0.6, Math.min(0.6, (e.clientX / window.innerWidth - 0.5) * 1.2))
-  if (b.classList.contains('uiw-btn') || b.classList.contains('hud-big')) sfx.press(pan)
-  else if (b.closest('.uiw-grid, .egg-odds')) sfx.tick(pan)
+  if (b.classList.contains('uiw-btn') || b.classList.contains('rb-btn') || b.classList.contains('hud-big')) sfx.press(pan)
+  else if (b.closest('.uiw-grid, .egg-odds, .uiw-body')) sfx.tick(pan)
   else if (b.classList.contains('hud-toggle')) sfx.toggle(!b.classList.contains('on'))
   else sfx.click(pan)
 }

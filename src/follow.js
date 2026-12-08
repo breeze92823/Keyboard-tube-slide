@@ -5,24 +5,26 @@ import { animatePet, buildPet, buildTube } from './models.js'
 // Things that follow the player: the equipped tube worn round the waist (lifted
 // overhead-ish and swinging while walking, under them on the lane), the equipped
 // pets trotting / flying behind in a fan, and the trail ribbon.
-export function createFollowers(scene, playerGroup) {
+// `look` says what is worn: the local player's save by default (followed through state events), or
+// another player's gear (remotePlayers.js), which calls refresh() when it changes.
+const mine = { tube: () => tubeDef(), pets: equippedPets, trail: () => trailDef() }
+export function createFollowers(scene, playerGroup, look = mine) {
   // --- Tube ---------------------------------------------------------------------------
   let tube = null
   const tubeHolder = new Group()
   playerGroup.add(tubeHolder)
   const setTube = () => {
     if (tube) tubeHolder.remove(tube)
-    tube = buildTube(tubeDef())
+    tube = buildTube(look.tube())
     tube.scale.setScalar(0.85)
     tubeHolder.add(tube)
   }
   setTube()
-  on('tubes', setTube)
 
   // --- Pets ---------------------------------------------------------------------------
   const pets = [] // { uid, mesh, x, y, z, yaw }
   const syncPets = () => {
-    const want = equippedPets()
+    const want = look.pets()
     for (let i = pets.length - 1; i >= 0; i--) {
       if (!want.some((p) => p.uid === pets[i].uid)) {
         scene.remove(pets[i].mesh)
@@ -39,7 +41,6 @@ export function createFollowers(scene, playerGroup) {
     }
   }
   syncPets()
-  on('pets', syncPets)
 
   // --- Trail ribbon ---------------------------------------------------------------------
   const N = 40
@@ -80,7 +81,7 @@ export function createFollowers(scene, playerGroup) {
   const pts = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0 }))
   let trailOn = false
   const setTrail = () => {
-    const t = trailDef()
+    const t = look.trail()
     trailOn = !!t.colors
     ribbon.visible = trailOn
     if (!trailOn) return
@@ -94,9 +95,29 @@ export function createFollowers(scene, playerGroup) {
     for (const q of pts) Object.assign(q, { x: p.x, y: p.y + 1, z: p.z })
   }
   setTrail()
-  on('trails', setTrail)
+
+  const refresh = () => {
+    setTube()
+    syncPets()
+    setTrail()
+  }
+  if (look === mine) {
+    on('tubes', setTube)
+    on('pets', syncPets)
+    on('trails', setTrail)
+    on('load', refresh)
+  }
 
   return {
+    refresh,
+    dispose() {
+      playerGroup.remove(tubeHolder)
+      for (const pet of pets) scene.remove(pet.mesh)
+      pets.length = 0
+      scene.remove(ribbon)
+      geo.dispose()
+      mat.dispose()
+    },
     update(dt, t, { speed, running, training }) {
       const p = playerGroup.position
       const yaw = playerGroup.rotation.y

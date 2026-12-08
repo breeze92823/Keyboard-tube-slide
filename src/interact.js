@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
 import { onKey } from './input.js'
+import { setting } from './state.js'
 
 // World interaction: things you walk up to (buy a tube, buy a slide, pick up the key)
 // register here; the nearest one in range shows one big prompt button over the HUD.
@@ -75,6 +76,7 @@ export function toScreen(x, y, z) {
 let floats = 0
 // A rising, popping text at a 3D point. cls: 'slide' | 'wins' | 'big' | 'bad'.
 export function floatText(x, y, z, text, cls = 'slide') {
+  if (cls !== 'bad' && !setting('popups')) return // Settings > Pop Ups
   const p = toScreen(x, y, z)
   if (!p || floats > 14) return
   floats++

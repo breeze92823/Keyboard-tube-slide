@@ -1,7 +1,7 @@
 import './hud.css'
 import { ECON, PASS, SHOP } from './config.js'
 import { ICONS } from './hudIcons.js'
-import { S, buyPack, buyPass, claimReward, dailyStatus, giftsReady, on, passTier, rebirthProgress, rewardLeft, setAutoslide, slideMultiplier, unclaimedPass, xpNeed, friendBoost } from './state.js'
+import { S, buyPack, buyPass, claimReward, dailyReady, giftsReady, on, passTier, rebirthProgress, rewardLeft, setAutoslide, slideMultiplier, unclaimedPass, xpNeed, friendBoost } from './state.js'
 import { clock, mult, short } from './format.js'
 import { petThumb, tubeThumb } from './thumbs.js'
 import { openWindow } from './windows.js'
@@ -185,7 +185,7 @@ function refresh() {
   el.giftsBadge.textContent = g
   const pu = unclaimedPass()
   el.passBadge.hidden = !pu
-  el.dailyBadge.hidden = !dailyStatus().ready
+  el.dailyBadge.hidden = !dailyReady()
   const tier = passTier()
   el.passLevel.textContent = tier
   el.passFill.style.width = tier >= PASS.tiers ? '100%' : `${((S.passXp % PASS.xpPerTier) / PASS.xpPerTier) * 100}%`
