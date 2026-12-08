@@ -1,0 +1,543 @@
+// Every tunable constant lives here; the rest of src/ holds no theme values.
+
+// --- Identity -------------------------------------------------------------
+export const GAME_SLUG = 'keyboard-tube-slide' // slug registered on bloxity.io
+export const GAME_TITLE = 'Tube Slide'
+
+// Forces the Bloxity SDK and avatar CDN to be treated as unavailable (see .env.example).
+export const DEV_MODE = import.meta.env.VITE_DEV_MODE === 'true'
+
+// --- World (metres: +X east, +Z south, +Y up) -------------------------------
+export const GROUND_Y = 0
+// The ground (world.js): one convex slab of land in a sea. The shoreline sweeps from
+// the front edge (-Z) back toward +Z on both wings.
+export const BEACH = {
+  front: -46, // z of the shoreline at the front edge
+  back: 90, // z of the back edge
+  halfWidth: 75, // x extent of the wings
+  wingZ: 24, // z of the shoreline at the far left/right ends
+  gateEdge: 21.5, // half-width of the straight shoreline at the front edge
+  depth: 4, // slab thickness above the sea floor
+  tile: 18, // m per sand texture tile
+  fenceHeight: 3, // invisible wall around the sand so nobody walks into the sea
+}
+export const WATER = { level: -0.6, size: 1400, color: '#12a9e6', shallow: '#7ff0ff' }
+export const SPAWN = { x: 0, y: 0.2, z: 18 }
+export const SPAWN_FACING = Math.PI // yaw the character faces on spawn (PI = toward -Z)
+
+// --- Player modes (modes.js) -------------------------------------------------
+// 'character' = third-person chase cam with the avatar on screen.
+// 'player' = first-person, the camera is the player's eyes and the avatar is hidden.
+export const MODES = ['character', 'player']
+export const START_MODE = 'character'
+
+// --- Physics (physics.js, player.js) ------------------------------------------
+export const PHYSICS = {
+  gravity: -22, // m/s^2 for dynamic bodies and the player
+  fixedStep: 1 / 60, // s per physics tick; rendering interpolates between ticks
+  maxSubSteps: 5, // a long frame never runs more ticks than this
+  walkSpeed: 8, // m/s
+  sprintSpeed: 14, // m/s with Shift held
+  accel: 70, // m/s^2 toward the target velocity on the ground
+  airAccel: 22, // m/s^2 steering while airborne
+  decel: 60, // m/s^2 when no key is held
+  turnSpeed: 12, // rad/s the body turns toward its heading
+  jumpSpeed: 8.5, // m/s
+  coyoteTime: 0.1, // s after leaving a ledge a jump still counts
+  jumpBuffer: 0.12, // s a jump pressed before landing is remembered
+  stepHeight: 0.45, // m autostep
+  maxSlope: 50, // degrees the player can walk up
+  snapToGround: 0.4, // m the controller stays glued to downward steps and slopes
+  pushMass: 80, // kg the character weighs when shoving crates
+  killY: -6, // sank this far: respawn
+}
+export const PLAYER_DIMS = { radius: 0.75, height: 1.8 } // capsule the character controller moves
+
+// --- Look ------------------------------------------------------------------
+export const RENDER = { exposure: 1.0 }
+export const FOG = { near: 140, far: 520 }
+// The two lighting moods lighting.js blends between (key N toggles).
+export const TIME_OF_DAY = {
+  transition: 2.5, // s to blend day <-> night
+  day: {
+    zenith: '#1576f0',
+    horizon: '#a9e2ff',
+    sunColor: '#fff4de',
+    // Sun + hemi + env together keep the pale sand (#eed39c) near its own tan;
+    // much more and ACES washes it (and the props) out to grey-white.
+    sunIntensity: 2.4,
+    sunElevation: 55, // degrees above the horizon
+    sunAzimuth: 35, // degrees, 0 = from +Z
+    hemiSky: '#e4f2ff',
+    hemiGround: '#d8c39a',
+    hemiIntensity: 0.8,
+    envIntensity: 0.45,
+    lampIntensity: 0,
+    stars: 0,
+    exposure: 0.95,
+  },
+  night: {
+    zenith: '#050b22',
+    horizon: '#24345e',
+    sunColor: '#9fb4ff', // the moon
+    sunIntensity: 0.55,
+    sunElevation: 38,
+    sunAzimuth: -60,
+    hemiSky: '#3a4c80',
+    hemiGround: '#1a1a22',
+    hemiIntensity: 0.35,
+    envIntensity: 0.25,
+    lampIntensity: 30,
+    stars: 1,
+    exposure: 1.15,
+  },
+}
+export const LIGHT = {
+  shadowRange: 40, // half-width of the sun's shadow box around the player
+  lampColor: '#ffb35c',
+  lampDistance: 22,
+}
+
+// Default (fallback) character look, used only when player.glb cannot load.
+export const CHARACTER_COLORS = { skin: '#f2c79a', suit: '#2f6fd0', hair: '#4a2f1c' }
+
+export const MATERIAL_PBR = {
+  PLAYER: { roughness: 0.7, metalness: 0 },
+  GROUND: { roughness: 0.95, metalness: 0 },
+}
+
+// --- Graphics presets, picked by the Bloxity graphics_quality setting ----------
+export const GRAPHICS_PRESETS = {
+  Low: { shadows: false, shadowMap: 512, antialias: false, dpr: 1, bloom: false, particles: 0.35 },
+  Medium: { shadows: true, shadowMap: 1024, antialias: false, dpr: 1.25, bloom: false, particles: 0.6 },
+  High: { shadows: true, shadowMap: 2048, antialias: true, dpr: 2, bloom: true, particles: 1 },
+  Ultra: { shadows: true, shadowMap: 4096, antialias: true, dpr: 2, bloom: true, particles: 1 },
+}
+
+// Bloom (postfx.js): only HDR-bright pixels (above threshold, linear, before
+// tone mapping) glow: neon rails, waterfall, VIP gate, particles. Sunlit sand
+// stays under the threshold.
+export const BLOOM = { strength: 0.6, radius: 0.35, threshold: 2.0 }
+// Neon materials (propkit.js): k = HDR colour multiplier with bloom on; with
+// bloom off they are capped at plainMax so they stay coloured, not white.
+export const NEON = { k: 3.5, plainMax: 1.2 }
+
+// Phones and tablets default to a lighter preset when the portal sends no value,
+// and any preset is capped there (a phone at DPR 3 renders 9x the pixels; bloom
+// is a full-screen multi-pass blur, so it stays off on phones).
+export const COARSE_POINTER = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+export const DEFAULT_GRAPHICS = COARSE_POINTER ? 'Medium' : 'High'
+export const MOBILE_GRAPHICS_CAP = { dpr: 1.5, shadowMap: 1024, particles: 0.6 }
+
+// The preset to render with on this device.
+export function graphicsPreset(name) {
+  const p = GRAPHICS_PRESETS[name] ?? GRAPHICS_PRESETS[DEFAULT_GRAPHICS]
+  if (!COARSE_POINTER) return p
+  const cap = MOBILE_GRAPHICS_CAP
+  return { ...p, dpr: Math.min(p.dpr, cap.dpr), shadowMap: Math.min(p.shadowMap, cap.shadowMap), bloom: false, particles: Math.min(p.particles, cap.particles) }
+}
+
+// --- Touch controls (touch.js) --------------------------------------------------
+export const TOUCH = {
+  deadZone: 0.12, // fraction of the joystick radius that does nothing
+  lookScale: 1.5, // touch drag pixels -> look, relative to a mouse pixel
+  pinchPixelsPerNotch: 30, // finger spread change that equals one wheel notch
+}
+
+// --- Camera (camera.js) -------------------------------------------------------
+export const CAMERA = {
+  fov: 70,
+  near: 0.1,
+  far: 1200,
+  startPitch: 0.14, // radians above the horizon (low chase cam)
+  minPitch: -0.35,
+  maxPitch: 1.25,
+  firstPersonPitch: 1.45, // |pitch| limit looking up/down in player mode
+  eyeHeight: 0.92, // eye height as a fraction of player height (player mode)
+  distance: 12.4, // resting boom length, m
+  minDistance: 2.5, // wheel in past this enters player mode
+  maxDistance: 26,
+  followLerp: 14, // 1/s: the one smoothing stage, on the point the camera follows
+  targetHeight: 1.2, // look-at point as a fraction of player height
+  lookSensitivity: 0.0026, // rad per pixel of mouse movement
+  zoomStep: 0.9, // m per wheel notch
+  zoomEase: 12, // 1/s the zoom glides to its target
+  speedFov: 6, // degrees the FOV widens at sprint speed
+  speedEase: 3, // 1/s the speed framing eases in and out
+  clearEase: 6, // 1/s the boom eases back out once a wall stops blocking it
+}
+
+// --- Bloxity (bloxity.js, avatar/) -------------------------------------------------
+// SDK setting keys this game listens for; registering a listener makes the control
+// appear in the portal's settings menu.
+export const SETTINGS = {
+  graphics_quality: { def: DEFAULT_GRAPHICS, type: 'enum', values: ['Low', 'Medium', 'High', 'Ultra'] },
+  camera_sensitivity: { def: '1', type: 'number', min: 0.1, max: 5 },
+  show_fps: { def: 'false', type: 'bool' },
+  fullscreen: { def: 'false', type: 'bool' },
+}
+
+// The base rig, measured from player.glb: origin at the feet, 6.4 units tall at bind pose.
+export const RIG_HEIGHT = 6.4
+// Bind-pose values of the rig nodes the SDK proportions drive.
+export const RIG = { armOffsetX: 2, legOffsetX: 0.6, neckOffsetY: 0.6 }
+// getProportions() ranges, straight from the SDK spec; clamped before they reach the scene graph.
+export const PROPORTIONS = {
+  height: { def: 1, min: 0.5, max: 1.6 },
+  shoulderWidth: { def: 1, min: 0.5, max: 1.5 },
+  armLength: { def: 1, min: 0.05, max: 3 },
+  legOffsetX: { def: 1, min: -0.7, max: 5 },
+  torsoScaleX: { def: 1, min: 0.3, max: 2 },
+  neckHeight: { def: 1, min: 0.94, max: 1.2 },
+  headScale: { def: 1, min: 0.3, max: 2.6 },
+}
+
+// Procedural animation (avatar/animator.js), ported from Clean Leaves for Loot.
+// Rotations are radians in CHARACTER space: +X swings a limb backward, +Y yaws, +Z rolls.
+const deg = (d) => (d * Math.PI) / 180
+export const ANIM = {
+  airborneDelay: 0.07, // s off the ground before the air pose (ignores a step down a ledge)
+  // Walk -> run is one cycle at two depths; phase advances with distance travelled.
+  locomotion: {
+    minFrequency: 0.7,
+    maxFrequency: 3.6,
+    strideDistance: 3.8, // m per cycle
+    idleSpeed: 0.6,
+    walkSpeed: 2.5,
+    runSpeed: 8,
+    sprintSpeed: 13,
+    hipSwing: { walk: deg(22), run: deg(42), sprint: deg(56) },
+    kneeBend: { walk: deg(30), run: deg(58), sprint: deg(72) },
+    armSwing: { walk: deg(18), run: deg(36), sprint: deg(52) },
+    elbowBend: { walk: deg(14), run: deg(44), sprint: deg(70) },
+    torsoTwist: { walk: deg(4), run: deg(7), sprint: deg(9) },
+    torsoLean: { walk: deg(3), run: deg(10), sprint: deg(18) },
+    headCounterTwist: { walk: deg(2), run: deg(4), sprint: deg(5) },
+    torsoRoll: { walk: deg(2), run: deg(3), sprint: deg(3) },
+    bob: { walk: 0.03, run: 0.07, sprint: 0.09 }, // m, on the avatar root
+    bankAngle: deg(9),
+    bankRate: 8,
+  },
+  idle: {
+    breathFrequency: 0.35,
+    breathAmount: deg(1.8),
+    breathBob: 0.007,
+    basePose: {
+      ArmL1: { x: deg(-4), z: deg(8) },
+      ArmL2: { x: deg(12) },
+      ArmR1: { x: deg(-4), z: deg(-8) },
+      ArmR2: { x: deg(12) },
+      LegL1: { x: deg(-4) },
+      LegR1: { x: deg(4) },
+    },
+  },
+  airborne: {
+    rise: {
+      LegL1: { x: deg(-38) }, LegR1: { x: deg(8) }, LegL2: { x: deg(62) }, LegR2: { x: deg(40) },
+      ArmL1: { x: deg(-40), z: deg(34) }, ArmR1: { x: deg(-30), z: deg(-34) },
+      ArmL2: { x: deg(30) }, ArmR2: { x: deg(30) }, Spine1: { x: deg(6) },
+    },
+    fall: {
+      LegL1: { x: deg(-14) }, LegR1: { x: deg(10) }, LegL2: { x: deg(22) }, LegR2: { x: deg(18) },
+      ArmL1: { x: deg(-70), z: deg(40) }, ArmR1: { x: deg(-60), z: deg(-40) },
+      ArmL2: { x: deg(20) }, ArmR2: { x: deg(20) }, Spine1: { x: deg(-4) },
+    },
+    velocityReference: 8, // m/s vertical speed that reads as fully rising / falling
+  },
+  landing: {
+    duration: 0.16,
+    pose: {
+      LegL1: { x: deg(-34) }, LegR1: { x: deg(-34) }, LegL2: { x: deg(58) }, LegR2: { x: deg(58) },
+      ArmL1: { x: deg(-18), z: deg(20) }, ArmR1: { x: deg(-18), z: deg(-20) }, Spine1: { x: deg(14) },
+    },
+    bobY: -0.2,
+  },
+  transitions: { toLocomotion: 0.14, toAirborne: 0.12, toLanding: 0.06 }, // s to blend a pose change
+}
+
+export const FONT_FAMILY = 'Fredoka'
+
+export function clamp(n, min, max) {
+  return n < min ? min : n > max ? max : n
+}
+
+// Coerce one raw SDK string against its SETTINGS entry.
+export function coerceSetting(key, raw) {
+  const spec = SETTINGS[key]
+  if (!spec) return raw
+  const value = raw === '' || raw == null ? spec.def : raw
+  if (spec.type === 'bool') return value === 'true' || value === true
+  if (spec.type === 'enum') return spec.values.includes(value) ? value : spec.def
+  const n = Number(value)
+  return clamp(Number.isFinite(n) ? n : Number(spec.def), spec.min, spec.max)
+}
+
+// =====================================================================================
+// Tube Slide: the hub, the economy and everything for sale.
+// Prices are always Wins (never premium currency): items that were premium in the
+// reference screenshots got a fair, slightly high Wins price instead.
+// =====================================================================================
+
+// --- Hub layout (metres; the hub floor is y = 0, +X east, -Z north toward the lane) ----
+export const HUB = {
+  minX: -64,
+  maxX: 64,
+  minZ: -36, // north wall (the lane leaves through a gap in it)
+  maxZ: 48,
+  wallHeight: 7,
+  laneHalf: 10, // half-width of the gap in the north wall the slide leaves through
+  cut: 60, // m the terrace walls run beside the slide before the land drops away
+  terrace: 260, // m the raised grass terrace runs out beyond the walls
+  plate: 4, // m per studded plate (one checker square)
+  colors: {
+    grassA: '#38d64a',
+    grassB: '#2cc23f',
+    path: '#c9c8f4',
+    pathEdge: '#5d63c9',
+    sand: '#ead3a4',
+    sandEdge: '#a8794b',
+    brick: '#c98a4e',
+    brickDark: '#9c6534',
+    dirt: '#8b5a32',
+    leaf: ['#43d54b', '#38c843', '#4fe05a', '#2fb83c'],
+    trunk: '#8a5a33',
+  },
+}
+
+// Areas of the hub (all positions on the hub floor).
+export const AREAS = {
+  laneStart: { x: 0, z: -36 },
+  training: { x0: 16, spacing: 7.6, wallZ: -35.5, padZ: -20.5, signY: 13 },
+  tubes: { x0: -52, spacing: 7.2, rowZ: [-25, -15], limited: { x: -16, z: -6 }, signY: 13 },
+  portal: { x: -12, z: -31 },
+  eggs: { x0: 24, spacing: 8.5, z: 14, best: { x: 22, z: 27 }, plaza: { x0: 16, x1: 60, z0: 4, z1: 32 } },
+  boards: { x0: 14, spacing: 11.5, z: 44 },
+  pond: { x: 4, z: 36 },
+  keySpots: [[-40, 30], [-24, 40], [-52, 14], [-30, 8], [10, 26], [58, -4], [-6, -24], [36, -8]],
+}
+
+// --- Economy -------------------------------------------------------------------------
+export const ECON = {
+  saveKey: 'tube-slide.save.v1',
+  trainEvery: 0.45, // s between automatic training gains on a pad
+  tapBonus: 0.6, // a key press / tap on a pad is worth this share of one tick
+  tapCooldown: 0.07, // s between counted taps
+  bubbleTicks: 6, // a popped click bubble pays its xN times this many training ticks
+  levelBonus: 0.02, // +2% slide gain per level
+  rebirthBonus: 0.5, // +50% slide gain per rebirth
+  // Slide needed for the next rebirth: base * growth^rebirths.
+  rebirthBase: 2500,
+  rebirthGrowth: 3.2,
+  // Level xp: need(level) = xpBase * level^xpPow.
+  xpBase: 10,
+  xpPow: 1.15,
+  xpPerTick: 1,
+  xpPerRun: 8,
+  friendBoost: 0.1, // per friend in the server (none offline)
+  worldUnlock: 100e6, // slide needed to open World 1
+}
+
+// The Slide Zone (lane.js, slidePath.js): a long keyboard slide winding downhill out of
+// the hub's north wall. Distance is decided at launch from Slide; the ride itself has
+// real lateral physics (steer, ride up the walls in curves, bounce off the lips).
+export const LANE = {
+  length: 4200, // m of slide geometry
+  // Cross-section: a flat floor with quarter-pipe walls (arc length a across it).
+  floorHalf: 5.2, // m half-width of the flat floor
+  wallRadius: 3.6, // m radius of the curved walls
+  wallAngle: 1.45, // rad the walls curve up to (~83 degrees)
+  // Keyboard keys covering the floor and walls.
+  keyPitch: 0.95, // m between key centres
+  keySize: 0.84, // m keycap width
+  keyHeight: 0.42, // m keycap height
+  keyPress: 0.3, // m a key sinks under the tube
+  keyDraw: 360, // m ahead that 3D keys are drawn (the floor texture shows beyond)
+  keyDrawTouch: 220,
+  // distance (m) = base + k * ln(1 + slide)^pow
+  base: 30,
+  k: 24,
+  pow: 1.6,
+  minTime: 3.5, // s
+  maxTime: 20,
+  timePerM: 1 / 100, // s of extra ride per metre
+  launch: 0.45, // s to reach cruising speed
+  winsPerM: 1 / 18, // wins per metre (before multipliers)
+  // Lateral physics (m/s^2 unless noted).
+  steer: 34, // steering push
+  gravity: 22, // pulls the tube back down the walls
+  centrifugal: 0.06, // share of v^2 * curvature pushing the tube up the outside wall
+  centrifugalMax: 27,
+  damping: 1.5, // 1/s
+  bounce: 0.4, // share of speed kept bouncing off a lip
+  // Section jumps: a kicker before each section arch throws the tube through it.
+  jumpMinSpeed: 14, // m/s; slower than this just rolls over the kicker
+  jumpTime: 0.85, // s of air at any speed
+  jumpHeight: [2.4, 7], // m, grows with speed
+  slowMo: 0.55, // time scale at the top of a jump
+  // Pickups: Slide rings in patterns along the slide.
+  ringEvery: 24, // m between ring patterns
+  ringValue: 2, // Slide per ring = ringValue x one training gain on the red pad
+  restart: 2.8, // s at the end before teleporting back
+  autoDelay: 1.2, // s in the hub before Autoslide launches again
+}
+
+// The slide's sections, in order (top bar, arches, key/liquid colours, landmarks).
+// start: m from the top. Kinds of landmark: models in lane.js.
+export const SLIDE_SECTIONS = [
+  { id: 'water', name: 'Water', sign: 'Splash Water', start: 0, key: '#2f7bff', liquid: '#4fc4ff', alpha: 0.38, bar: ['#2f8cff', '#7fd0ff'], landmark: 'ball' },
+  { id: 'slime', name: 'Slime', sign: 'Toxic Slime', start: 140, key: '#5fe21c', liquid: '#8cff2e', alpha: 0.42, bar: ['#3fd21a', '#a6ff5a'], landmark: 'barrel' },
+  { id: 'chocolate', name: 'Chocolate', sign: 'Chocolate', start: 330, key: '#b5713b', liquid: '#6e3a1a', alpha: 0.55, bar: ['#6e3a1a', '#b5713b'], landmark: 'bar' },
+  { id: 'milk', name: 'Milk', sign: 'Milk', start: 580, key: '#c6ccff', liquid: '#ffffff', alpha: 0.5, bar: ['#aab4ee', '#eef0ff'], landmark: 'carton' },
+  { id: 'honey', name: 'Honey', sign: 'Honey', start: 880, key: '#ffc61a', liquid: '#ffae00', alpha: 0.5, bar: ['#ffb000', '#ffe27a'], landmark: 'jar' },
+  { id: 'soda', name: 'Soda', sign: 'Soda Pop', start: 1260, key: '#ff5fa0', liquid: '#ff8fc4', alpha: 0.42, bar: ['#ff3f8a', '#ff9ccc'], landmark: 'can' },
+  { id: 'juice', name: 'Juice', sign: 'Orange Juice', start: 1720, key: '#ff951a', liquid: '#ffb63a', alpha: 0.45, bar: ['#ff7a00', '#ffc04a'], landmark: 'box' },
+  { id: 'lava', name: 'Lava', sign: 'Lava Rush', start: 2300, key: '#ff4a1f', liquid: '#ff5a00', alpha: 0.6, bar: ['#d42a00', '#ff7a1f'], landmark: 'volcano', glow: true },
+  { id: 'gold', name: 'Gold', sign: 'Golden Run', start: 3050, key: '#ffd23a', liquid: '#ffe680', alpha: 0.45, bar: ['#d9a400', '#ffe680'], landmark: 'gold', glow: true },
+]
+
+// Training slides (north wall, west to east). `rebirths`: needed to use it; `price`: Wins to buy.
+export const SLIDES = [
+  { id: 'red', mult: 1, rebirths: 0, color: '#ff3b4f', water: '#58c8ff' },
+  { id: 'orange', mult: 4, rebirths: 2, color: '#ff9b1c', water: '#58c8ff' },
+  { id: 'cyan', mult: 10, rebirths: 4, color: '#14c4ff', water: '#8ee7ff' },
+  { id: 'pink', mult: 20, rebirths: 6, color: '#f43fe0', water: '#8ee7ff' },
+  { id: 'golden', mult: 25, price: 25000, color: '#ffc21c', water: '#ffe680', name: 'GOLDEN SLIDE', crown: true },
+  { id: 'admin', mult: 100, price: 90000, color: '#e81b2a', water: '#ff3a52', name: 'ADMIN', arch: true },
+]
+
+// Tubes: the equipped one adds `slide` per training gain. Kinds are model recipes (models.js).
+export const TUBES = [
+  { id: 'orange', name: 'Orange Ring', slide: 1, price: 0, kind: 'ring', colors: ['#ff9a1f', '#ffd34a'] },
+  { id: 'stripe', name: 'Pool Stripe', slide: 3, price: 10, kind: 'stripe', colors: ['#2ab8ff', '#ffffff'] },
+  { id: 'lifesaver', name: 'Lifesaver', slide: 5, price: 20, kind: 'stripe', colors: ['#ff3043', '#ffffff'] },
+  { id: 'duck', name: 'Ducky', slide: 12, price: 40, kind: 'duck', colors: ['#ffd81c', '#ff8a00'] },
+  { id: 'donut', name: 'Sprinkle Donut', slide: 30, price: 150, kind: 'donut', colors: ['#ff8fd0', '#c98a4e'] },
+  { id: 'melon', name: 'Watermelon', slide: 75, price: 500, kind: 'melon', colors: ['#ff4f6a', '#36c84a'] },
+  { id: 'flamingo', name: 'Flamingo', slide: 180, price: 1500, kind: 'flamingo', colors: ['#ff7ad0', '#ffb3e6'] },
+  { id: 'shark', name: 'Shark', slide: 450, price: 5000, kind: 'shark', colors: ['#2e9cff', '#e9f6ff'] },
+  { id: 'unicorn', name: 'Unicorn', slide: 1100, price: 15000, kind: 'unicorn', colors: ['#ffffff', '#ff7ad9'] },
+  { id: 'lemon', name: 'Golden Lemon', slide: 2600, price: 45000, kind: 'ring', colors: ['#ffe21c', '#fff6a0'], shine: true },
+  // The limited one on its own purple tower ("BEST IN WORLD").
+  { id: 'galaxy', name: 'Galaxy Tube', slide: 4400, price: 75000, kind: 'galaxy', colors: ['#7a3cff', '#28e0ff'], limited: true, stock: 999 },
+]
+
+// Pets: `mult` multiplies slide gains (equipped pets add their (mult - 1) together).
+export const PETS = {
+  dog: { name: 'Doggy', mult: 1.1, look: { body: '#d79a5c', ear: 'flop', accent: '#7a4a24' } },
+  cat: { name: 'Kitty', mult: 1.15, look: { body: '#ffb347', ear: 'point', accent: '#ffffff' } },
+  bunny: { name: 'Bunny', mult: 1.25, look: { body: '#f4f4f4', ear: 'long', accent: '#ffb6c8' } },
+  bear: { name: 'Bear', mult: 1.5, look: { body: '#8a5a33', ear: 'round', accent: '#c9925c' } },
+  fox: { name: 'Fox', mult: 1.6, look: { body: '#ff7a1f', ear: 'point', accent: '#ffffff' } },
+  panda: { name: 'Panda', mult: 1.8, look: { body: '#ffffff', ear: 'round', accent: '#222222', patches: true } },
+  piggy: { name: 'Piggy', mult: 2.1, look: { body: '#ff9ec4', ear: 'point', accent: '#ff6fa8', snout: true } },
+  frog: { name: 'Froggy', mult: 2.6, look: { body: '#47d64a', ear: 'eyes', accent: '#c6ff7a' } },
+  penguin: { name: 'Penguin', mult: 3, look: { body: '#2a3348', ear: 'none', accent: '#ffffff', beak: true } },
+  owl: { name: 'Owl', mult: 3.5, look: { body: '#9b6a3f', ear: 'tuft', accent: '#ffe0a8', beak: true, wings: true } },
+  tiger: { name: 'Tiger', mult: 4.2, look: { body: '#ff9a1f', ear: 'round', accent: '#1f1f1f', stripes: true } },
+  bat: { name: 'Bat', mult: 5.5, look: { body: '#3b2a55', ear: 'point', accent: '#a56cff', wings: true } },
+  unicorn: { name: 'Unicorn', mult: 7, look: { body: '#ffffff', ear: 'point', accent: '#ff7ad9', horn: true } },
+  dragon: { name: 'Dragon', mult: 9, look: { body: '#2fd06a', ear: 'horns', accent: '#ffd21c', wings: true } },
+  phoenix: { name: 'Phoenix', mult: 12, look: { body: '#ff4a1f', ear: 'tuft', accent: '#ffd21c', wings: true, beak: true, glow: true } },
+  rainbowCat: { name: 'Rainbow Cat', mult: 18, look: { body: 'rainbow', ear: 'point', accent: '#ffffff', glow: true } },
+  angel: { name: 'Angel Cube', mult: 13, look: { body: '#ffffff', ear: 'none', accent: '#bfe8ff', wings: true, cube: true, glow: true } },
+}
+export const RARITY = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic']
+export const RARITY_COLORS = ['#cfd6e4', '#5ee26b', '#3aa8ff', '#b05cff', '#ffc21c', '#ff4fd8']
+
+// Eggs, west to east along the plaza. odds: [pet, chance %, rarity index].
+export const EGGS = [
+  { id: 'common', name: 'Common Egg', price: 50, color: '#f4f8ff', odds: [['dog', 40, 0], ['cat', 30, 0], ['bunny', 20, 1], ['bear', 10, 2]] },
+  { id: 'uncommon', name: 'Uncommon Egg', price: 500, color: '#3ee04a', odds: [['fox', 40, 1], ['panda', 30, 1], ['piggy', 20, 2], ['frog', 10, 3]] },
+  { id: 'rare', name: 'Rare Egg', price: 4000, color: '#1f5cff', odds: [['penguin', 40, 2], ['owl', 30, 2], ['tiger', 20, 3], ['bat', 10, 4]] },
+  { id: 'rainbow', name: 'Rainbow Egg', price: 15000, color: 'rainbow', odds: [['unicorn', 50, 3], ['dragon', 30, 4], ['phoenix', 15, 4], ['rainbowCat', 5, 5]] },
+]
+// The "BEST IN GAME" pet on its own pedestal behind the eggs.
+export const BEST_PET = { pet: 'angel', price: 250000, stock: 999, sold: 56, rarity: 5 }
+export const PET_SLOTS = 3 // equipped at once (+1 with the shop's extra slot)
+export const PET_INVENTORY = 60
+
+// Trails: a ribbon behind the player, each adds a slide bonus.
+export const TRAILS = [
+  { id: 'none', name: 'No Trail', price: 0, bonus: 0, colors: null },
+  { id: 'sky', name: 'Sky', price: 250, bonus: 0.05, colors: ['#7fd8ff', '#ffffff'] },
+  { id: 'lime', name: 'Lime', price: 900, bonus: 0.08, colors: ['#b8ff3a', '#2fe07a'] },
+  { id: 'fire', name: 'Fire', price: 3000, bonus: 0.12, colors: ['#ffe14a', '#ff3a1f'] },
+  { id: 'toxic', name: 'Toxic', price: 9000, bonus: 0.18, colors: ['#6aff3a', '#a63cff'] },
+  { id: 'ocean', name: 'Ocean', price: 25000, bonus: 0.25, colors: ['#1fe0ff', '#1f4cff'] },
+  { id: 'galaxy', name: 'Galaxy', price: 80000, bonus: 0.4, colors: ['#ff4fd8', '#3a1fff'] },
+  { id: 'rainbow', name: 'Rainbow', price: 220000, bonus: 0.6, colors: 'rainbow' },
+]
+
+// Shop. Passes are permanent; packs give slide at once (the three HUD buttons).
+export const SHOP = {
+  passes: [
+    { id: 'x2slide', name: '2x Slide', desc: 'Double slide from training, forever', price: 1500 },
+    { id: 'x2wins', name: '2x Wins', desc: 'Double wins from every slide', price: 5000 },
+    { id: 'petslot', name: '+1 Pet Slot', desc: 'Equip one more pet', price: 8000 },
+    { id: 'luck', name: 'Lucky Hatch', desc: 'Rare pets hatch twice as often', price: 12000 },
+  ],
+  packs: [
+    { id: 'pack1', slide: 11000, price: 300, style: 'green' },
+    { id: 'pack2', slide: 22000, price: 550, style: 'pink' },
+    { id: 'pack3', slide: 44000, price: 1000, style: 'rainbow' },
+  ],
+}
+
+// Winter Pass: tiers of free rewards, pass xp from training and runs.
+export const PASS = {
+  xpPerTier: 120,
+  xpPerTick: 1,
+  xpPerRun: 15,
+  tiers: 20,
+  // Reward for tier i (1-based): cycles through these kinds.
+  rewardCycle: ['wins', 'slide', 'wins', 'egg', 'slide'],
+}
+
+// Daily login rewards (calendar button): day n of the streak.
+export const DAILY = [
+  { type: 'wins', n: 50 },
+  { type: 'slide', n: 2000 },
+  { type: 'wins', n: 250 },
+  { type: 'egg', egg: 'uncommon' },
+  { type: 'slide', n: 20000 },
+  { type: 'wins', n: 1500 },
+  { type: 'egg', egg: 'rare' },
+]
+
+// Gifts: claimable after this many minutes of play this session.
+export const GIFTS = [
+  { min: 1, type: 'wins', n: 25 },
+  { min: 3, type: 'slide', n: 1500 },
+  { min: 6, type: 'wins', n: 120 },
+  { min: 10, type: 'egg', egg: 'common' },
+  { min: 15, type: 'slide', n: 12000 },
+  { min: 25, type: 'wins', n: 800 },
+]
+
+// The "Reward" chest (top right): one free reward every `every` s, scaled to progress.
+export const REWARD = { every: 300, winsMin: 30, slideShare: 0.15 }
+
+// The golden key event: spawns every [min, max] s, worth `wins` x progress.
+export const GOLDEN_KEY = { every: [150, 260], life: 90, winsMin: 100, slideShare: 0.25 }
+
+// Leaderboards refresh countdown, s.
+export const BOARDS = { refresh: 90, rows: 8 }
+
+// UI juice (juice.js).
+export const JUICE = { coins: 16, stars: 18, sparks: 12, big: 40, touchScale: 0.55, cascade: 28 }
+
+// --- Audio (audio/) -------------------------------------------------------------------
+export const AUDIO = {
+  volume: 0.8,
+  storageKey: 'tube-slide.sound',
+  buses: { ui: 0.8, sfx: 0.9, amb: 0.5, engine: 0.6, music: 0.42 },
+  duck: 0.55,
+  maxVoices: 48,
+  maxVoicesTouch: 24,
+  latency: 0.04,
+  latencyTouch: 0.07,
+  lead: 0.02,
+  reverb: { seconds: 1.6, preDelay: 0.012, early: [[17, 0.45], [29, 0.3], [43, 0.22], [67, 0.16], [91, 0.1]], decay: 1.2, tail: 0.16, darken: 1.6, send: 0.8 },
+  music: { bpm: 112, lookahead: 0.12, tick: 0.025 },
+  ambience: { birdsEvery: [4, 11], gullEvery: [14, 30], jetsNear: 18, portalNear: 14 },
+}

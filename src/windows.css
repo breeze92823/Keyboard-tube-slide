@@ -1,0 +1,340 @@
+/* Menu window contents (windows.js) inside the shared uiWindow frame. Lengths are
+   design px x --uiw-u like the frame itself. */
+:where(.w-shop, .w-pets, .w-trails, .w-inventory, .w-gifts, .w-pass, .w-daily) {
+  --uiw-w: 1000;
+  --uiw-h: 600;
+}
+:where(.w-rebirth, .w-settings) {
+  --uiw-w: 820;
+  --uiw-h: 560;
+}
+.uiw-body {
+  padding-top: calc(54 * var(--uiw-u));
+  max-height: calc(100dvh - 90px);
+  overflow: hidden;
+}
+.ws-head {
+  margin: calc(6 * var(--uiw-u)) 0 calc(10 * var(--uiw-u));
+  font-size: calc(36 * var(--uiw-u));
+  color: #0097ff;
+  --oc: #082a66;
+  --ow: 3;
+}
+.ws-head small {
+  font-size: 0.6em;
+  color: #7a8aa8;
+  -webkit-text-stroke: 0;
+}
+.uiw-grid {
+  display: grid;
+  gap: calc(14 * var(--uiw-u));
+  margin-bottom: calc(16 * var(--uiw-u));
+}
+.uiw-grid.g3 { grid-template-columns: repeat(3, 1fr); }
+.uiw-grid.g4 { grid-template-columns: repeat(4, 1fr); }
+.uiw-grid.g5 { grid-template-columns: repeat(5, 1fr); }
+.uiw-grid.g6 { grid-template-columns: repeat(6, 1fr); }
+.uiw-grid.g7 { grid-template-columns: repeat(7, 1fr); }
+.uiw-grid.scroll {
+  max-height: calc(430 * var(--uiw-u));
+  overflow-y: auto;
+  padding: calc(6 * var(--uiw-u));
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+.wc {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(6 * var(--uiw-u));
+  padding: calc(12 * var(--uiw-u)) calc(8 * var(--uiw-u));
+  border: max(2px, calc(4 * var(--uiw-u))) solid var(--uiw-ink);
+  border-radius: calc(18 * var(--uiw-u));
+  background: linear-gradient(#f4f8ff, #dde8fa);
+  box-shadow: inset 0 calc(-6 * var(--uiw-u)) 0 rgba(0, 20, 80, 0.12);
+  color: #15131c;
+  text-align: center;
+  cursor: pointer;
+}
+.wc.eq {
+  background: linear-gradient(#cfffd6, #8af29a);
+}
+.wc.ready {
+  background: linear-gradient(#fff6b0, #ffd84a);
+  animation: wc-glow 1.2s ease-in-out infinite;
+}
+.wc.done {
+  opacity: 0.6;
+}
+.wc.locked {
+  filter: grayscale(0.6);
+  opacity: 0.8;
+}
+@keyframes wc-glow {
+  50% {
+    box-shadow: 0 0 calc(18 * var(--uiw-u)) #ffd21c, inset 0 calc(-6 * var(--uiw-u)) 0 rgba(0, 20, 80, 0.12);
+  }
+}
+.wc-ico,
+.wc > img {
+  width: calc(110 * var(--uiw-u));
+  height: calc(110 * var(--uiw-u));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wc-ico > *,
+.wc > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.wc-name {
+  font-size: calc(28 * var(--uiw-u));
+  line-height: 1.05;
+  color: #fff;
+  --ow: 3;
+}
+.wc-desc {
+  font-size: max(10px, calc(20 * var(--uiw-u)));
+  color: #4a587a;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.wc-buy {
+  margin-top: auto;
+  width: 100%;
+  min-height: 34px;
+  padding: calc(6 * var(--uiw-u));
+  border: max(2px, calc(4 * var(--uiw-u))) solid var(--uiw-ink);
+  border-radius: calc(12 * var(--uiw-u));
+  background: linear-gradient(#45ff5c, #20d044);
+  box-shadow: inset 0 calc(-5 * var(--uiw-u)) 0 #1b7d01;
+  font: inherit;
+  font-size: max(11px, calc(26 * var(--uiw-u)));
+  color: #fff;
+  -webkit-text-stroke: max(1.5px, calc(5 * var(--uiw-u))) var(--uiw-ink);
+  paint-order: stroke fill;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.wc-buy.own {
+  background: linear-gradient(#5dc8ff, #1f8cff);
+  box-shadow: inset 0 calc(-5 * var(--uiw-u)) 0 #0d5ab0;
+}
+.wc-buy.done,
+.wc-buy.wait {
+  background: linear-gradient(#b9c2d6, #8e98ad);
+  box-shadow: inset 0 calc(-5 * var(--uiw-u)) 0 #5f6984;
+}
+.wc-buy:active {
+  transform: scale(0.95);
+}
+.wc.pet {
+  padding: calc(6 * var(--uiw-u));
+  border-color: var(--rc, var(--uiw-ink));
+  border-width: max(3px, calc(6 * var(--uiw-u)));
+  aspect-ratio: 0.85;
+}
+.wc.pet > img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.wc-mult {
+  position: absolute;
+  top: calc(4 * var(--uiw-u));
+  left: calc(8 * var(--uiw-u));
+  font-size: calc(24 * var(--uiw-u));
+  color: #ffe14a;
+  --ow: 3;
+}
+.wc-check {
+  position: absolute;
+  top: calc(4 * var(--uiw-u));
+  right: calc(8 * var(--uiw-u));
+  width: calc(34 * var(--uiw-u));
+  height: calc(34 * var(--uiw-u));
+  min-width: 16px;
+  min-height: 16px;
+  border-radius: 50%;
+  background: #20c43a;
+  color: #fff;
+  font-size: max(10px, calc(22 * var(--uiw-u)));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wc-pname {
+  font-size: max(9px, calc(20 * var(--uiw-u)));
+  font-weight: 600;
+  color: #2c3a66;
+}
+.pt-top,
+.ps-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: calc(20 * var(--uiw-u));
+  margin-bottom: calc(8 * var(--uiw-u));
+  font-size: calc(32 * var(--uiw-u));
+  color: #fff;
+  --ow: 3;
+}
+.ps-top .rb-bar {
+  flex: 1;
+}
+.empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: #4a587a;
+  font-size: max(12px, calc(28 * var(--uiw-u)));
+}
+.uiw-btn.on {
+  background: linear-gradient(#ffd84a, #ffa51f);
+  --btn-lip: #a86400;
+}
+.tr-sw {
+  width: 100%;
+  height: calc(70 * var(--uiw-u));
+  border-radius: calc(35 * var(--uiw-u));
+  border: max(2px, calc(4 * var(--uiw-u))) solid var(--uiw-ink);
+}
+
+/* Rebirth. */
+.rb-bar {
+  position: relative;
+  height: calc(64 * var(--uiw-u));
+  margin: calc(6 * var(--uiw-u)) 0 calc(16 * var(--uiw-u));
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: max(2px, calc(4 * var(--uiw-u))) solid var(--uiw-ink);
+}
+.rb-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(#5ee86a, #2fb84a);
+}
+.rb-bar span {
+  position: relative;
+  font-size: calc(32 * var(--uiw-u));
+  color: #fff;
+  --ow: 3;
+}
+.rb-gets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: calc(16 * var(--uiw-u));
+  margin: calc(8 * var(--uiw-u)) 0 calc(10 * var(--uiw-u));
+}
+.rb-get {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(12 * var(--uiw-u));
+  font-size: calc(30 * var(--uiw-u));
+  color: #fff;
+  --ow: 3;
+}
+.rb-get .wc-ico {
+  width: calc(90 * var(--uiw-u));
+  height: calc(90 * var(--uiw-u));
+}
+.rb-note {
+  margin: calc(6 * var(--uiw-u)) 0 calc(14 * var(--uiw-u));
+  text-align: center;
+  font-size: max(11px, calc(22 * var(--uiw-u)));
+  color: #4a587a;
+  font-weight: 600;
+}
+
+/* Pass: one horizontal strip of tiers. */
+.ps-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc(170 * var(--uiw-u));
+  gap: calc(12 * var(--uiw-u));
+  overflow-x: auto;
+  padding: calc(8 * var(--uiw-u)) calc(4 * var(--uiw-u)) calc(16 * var(--uiw-u));
+  margin-bottom: calc(8 * var(--uiw-u));
+  touch-action: pan-x;
+  overscroll-behavior: contain;
+}
+.ps-num {
+  font-size: calc(26 * var(--uiw-u));
+  color: #fff;
+  --ow: 3;
+}
+
+/* Settings. */
+.st-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(24 * var(--uiw-u));
+  padding: calc(14 * var(--uiw-u)) calc(10 * var(--uiw-u));
+  font-size: calc(34 * var(--uiw-u));
+  color: #fff;
+  --ow: 3;
+}
+.st-row input[type='range'] {
+  flex: 1;
+  max-width: 60%;
+  height: 32px;
+  accent-color: #20c43a;
+  touch-action: pan-x;
+}
+.st-seg {
+  display: flex;
+  gap: calc(8 * var(--uiw-u));
+}
+.st-seg button {
+  min-height: 36px;
+  padding: calc(8 * var(--uiw-u)) calc(16 * var(--uiw-u));
+  border: max(2px, calc(4 * var(--uiw-u))) solid var(--uiw-ink);
+  border-radius: calc(12 * var(--uiw-u));
+  background: #e5ebf5;
+  font: inherit;
+  font-size: max(11px, calc(24 * var(--uiw-u)));
+  color: #15131c;
+  cursor: pointer;
+}
+.st-seg button.on {
+  background: linear-gradient(#45ff5c, #20d044);
+  color: #fff;
+  -webkit-text-stroke: 3px var(--uiw-ink);
+  paint-order: stroke fill;
+}
+
+/* Small screens: fewer columns. */
+@media (max-width: 700px) {
+  .uiw-grid.g6 { grid-template-columns: repeat(4, 1fr); }
+  .uiw-grid.g5 { grid-template-columns: repeat(3, 1fr); }
+  .uiw-grid.g4 { grid-template-columns: repeat(2, 1fr); }
+  .uiw-grid.g7 { grid-template-columns: repeat(4, 1fr); }
+  :where(.w-shop, .w-pets, .w-trails, .w-inventory, .w-gifts, .w-pass, .w-daily) {
+    --uiw-w: 640;
+    --uiw-h: 1000;
+  }
+  .uiw-grid.scroll {
+    max-height: calc(720 * var(--uiw-u));
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .uiw-grid.scroll {
+    max-height: calc(380 * var(--uiw-u));
+  }
+}
+.wc.pack .wc-ico {
+  height: calc(84 * var(--uiw-u));
+  overflow: hidden;
+}
+.uiw-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

@@ -1,0 +1,295 @@
+/* --- Slide run HUD (lane.js) ---------------------------------------------------------------
+   The section bar across the top (your tube marks where you are, a pin marks your best),
+   distance + Wins under it, "+Wins!" / "NEW BEST!" pops, the section name slamming in,
+   speed lines and a speed vignette. */
+.slide-hud {
+  position: fixed;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  transform: translateX(-50%);
+  z-index: 21;
+  width: min(760px, 62vw);
+  font-family: 'Fredoka', system-ui, sans-serif;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+.slide-hud[hidden] {
+  display: none;
+}
+body.running .hud-pass {
+  visibility: hidden;
+}
+.sb-bar {
+  position: relative;
+  display: flex;
+  height: clamp(34px, 6.4vmin, 58px);
+  border: 4px solid #15131c;
+  border-radius: 14px;
+  background: #15131c;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25);
+}
+.sb-cell {
+  position: relative;
+  flex: 1;
+  margin: 0 1px;
+  background: linear-gradient(180deg, var(--b), var(--a));
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 2px;
+  overflow: hidden;
+  filter: saturate(0.85);
+}
+.sb-cell:first-child {
+  border-radius: 10px 0 0 10px;
+}
+.sb-cell:nth-last-child(3) {
+  border-radius: 0 10px 10px 0;
+}
+.sb-cell span {
+  font-size: clamp(9px, 1.9vmin, 17px);
+  color: #fff;
+  -webkit-text-stroke: 3px #15131c;
+  paint-order: stroke fill;
+  white-space: nowrap;
+}
+.sb-cell.on {
+  filter: saturate(1.25) brightness(1.15);
+  box-shadow: inset 0 0 0 3px #fff;
+}
+.sb-cell.hit {
+  animation: sb-hit 0.6s ease-out;
+}
+@keyframes sb-hit {
+  0% {
+    filter: brightness(2.4);
+  }
+  100% {
+    filter: saturate(1.25) brightness(1.15);
+  }
+}
+.sb-me {
+  position: absolute;
+  bottom: -14%;
+  left: 0;
+  width: clamp(28px, 5.4vmin, 48px);
+  height: clamp(28px, 5.4vmin, 48px);
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #bfe6ff);
+  border: 3px solid #15131c;
+  box-shadow: 0 0 0 2px #fff, 0 4px 10px rgba(0, 0, 0, 0.35);
+  display: grid;
+  place-items: center;
+  z-index: 2;
+}
+.sb-me img {
+  width: 92%;
+  height: 92%;
+  object-fit: contain;
+}
+.sb-best {
+  position: absolute;
+  top: -8px;
+  bottom: -8px;
+  width: 4px;
+  margin-left: -2px;
+  background: #ff3b8a;
+  border: 2px solid #15131c;
+  border-radius: 3px;
+  z-index: 1;
+}
+.sb-best::after {
+  content: 'BEST';
+  position: absolute;
+  top: -1.4em;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: clamp(9px, 1.6vmin, 14px);
+  color: #ff7ab8;
+  -webkit-text-stroke: 3px #15131c;
+  paint-order: stroke fill;
+}
+.sb-best[hidden] {
+  display: none;
+}
+.sb-dist {
+  margin-top: clamp(10px, 2vmin, 18px);
+  font-size: clamp(28px, 6.6vmin, 64px);
+  line-height: 1;
+  color: #fff;
+  -webkit-text-stroke: 7px #0c2c7a;
+  paint-order: stroke fill;
+}
+.sb-wins {
+  font-size: clamp(16px, 3.4vmin, 32px);
+  color: #ffe14a;
+  -webkit-text-stroke: 5px #3a2a00;
+  paint-order: stroke fill;
+}
+
+/* Centre pops: "+63 Wins!" with a trophy, "NEW BEST!". */
+.sb-pop {
+  position: fixed;
+  left: 50%;
+  top: 34%;
+  z-index: 40;
+  transform: translate(-50%, -50%) scale(0);
+  font-family: 'Fredoka', system-ui, sans-serif;
+  font-weight: 700;
+  font-size: clamp(36px, 9vmin, 96px);
+  white-space: nowrap;
+  pointer-events: none;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 9px #2a1800;
+  color: #ffd21c;
+  display: flex;
+  align-items: center;
+  gap: 0.15em;
+  opacity: 0;
+}
+.sb-pop.show {
+  animation: sb-pop 1.5s cubic-bezier(0.2, 1.6, 0.4, 1) forwards;
+}
+.sb-pop.best {
+  color: #ff7ad9;
+  -webkit-text-stroke-color: #2a0020;
+}
+.sb-pop .pt-cup {
+  width: 1.05em;
+  height: 1.05em;
+  background: radial-gradient(circle at 40% 30%, #fff6b0 0 12%, transparent 13%), linear-gradient(180deg, #ffe14a, #ff9d00);
+  clip-path: polygon(8% 0, 92% 0, 88% 35%, 62% 58%, 60% 78%, 78% 84%, 80% 100%, 20% 100%, 22% 84%, 40% 78%, 38% 58%, 12% 35%);
+  filter: drop-shadow(0 0 0 #2a1800);
+}
+@keyframes sb-pop {
+  0% {
+    transform: translate(-50%, -50%) scale(0.2) rotate(-8deg);
+    opacity: 0;
+  }
+  14% {
+    transform: translate(-50%, -50%) scale(1.25) rotate(3deg);
+    opacity: 1;
+  }
+  26% {
+    transform: translate(-50%, -50%) scale(1) rotate(0);
+  }
+  78% {
+    transform: translate(-50%, -60%) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -110%) scale(0.8);
+    opacity: 0;
+  }
+}
+
+/* The section's name slamming in under the bar. */
+.sb-section {
+  position: fixed;
+  left: 50%;
+  top: 22%;
+  z-index: 39;
+  transform: translate(-50%, -50%);
+  font-family: 'Fredoka', system-ui, sans-serif;
+  font-weight: 700;
+  font-size: clamp(28px, 7vmin, 76px);
+  white-space: nowrap;
+  pointer-events: none;
+  background: linear-gradient(180deg, #ffffff 10%, var(--b, #fff) 45%, var(--a, #fff) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 3px #15131c;
+  filter: drop-shadow(0 4px 0 #15131c);
+  opacity: 0;
+}
+.sb-section.show {
+  animation: sb-slam 1.7s cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+}
+@keyframes sb-slam {
+  0% {
+    transform: translate(-50%, -50%) scale(2.6);
+    opacity: 0;
+    letter-spacing: 0.4em;
+  }
+  16% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+    letter-spacing: 0.02em;
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.1);
+  }
+}
+
+/* Speed: radial streaks (canvas, drawn per frame) and darkened, tinted edges. */
+.speedlines {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 3;
+  pointer-events: none;
+}
+.speed-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at 50% 46%, transparent 52%, rgba(10, 40, 110, 0.18) 74%, rgba(4, 16, 60, 0.5) 100%);
+  transition: opacity 0.25s;
+}
+
+/* Ring pickups float up as "+N" with a little Slide ring in front. */
+.ix-float.ring {
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 0.15em;
+}
+.ix-float.ring::before {
+  content: '';
+  width: 1.05em;
+  height: 1.05em;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#2a8cff 0 30deg, #ffffff 30deg 60deg);
+  -webkit-mask: radial-gradient(circle, transparent 30%, #000 32%);
+  mask: radial-gradient(circle, transparent 30%, #000 32%);
+  box-shadow: 0 0 0 2px #15131c;
+}
+.rr-sec {
+  font-size: clamp(18px, 4vmin, 38px);
+  color: #7fe0ff;
+}
+
+/* Phones on their side: keep the bar thin. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .slide-hud {
+    width: min(560px, 56vw);
+  }
+  .sb-bar {
+    height: 28px;
+    border-width: 3px;
+  }
+  .sb-dist {
+    margin-top: 6px;
+  }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .slide-hud {
+    width: 94vw;
+    top: calc(env(safe-area-inset-top, 0px) + 64px);
+  }
+  .sb-cell span {
+    font-size: 8px;
+    -webkit-text-stroke-width: 2px;
+  }
+}

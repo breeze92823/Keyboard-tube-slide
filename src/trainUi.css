@@ -1,0 +1,350 @@
+/* Training-pad overlay (trainUi.js). Design px x --u, like hud.css (1920x990 reference). */
+.trn,
+.trn-fx {
+  --u: max(min(calc(100vw / 1920), calc(100vh / 990)), 0.36px);
+  --ink: #15131c;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font-family: 'Fredoka', system-ui, sans-serif;
+  font-weight: 700;
+  color: #fff;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.trn {
+  z-index: 21;
+}
+.trn[hidden] {
+  display: none;
+}
+.trn-fx {
+  z-index: 26;
+  overflow: hidden;
+}
+.trn *,
+.trn-fx * {
+  box-sizing: border-box;
+}
+.trn button,
+.trn-fx button {
+  pointer-events: auto;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* AUTO switch + Stop, above the Slide counter. */
+.trn-panel {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + 296 * var(--u));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  animation: trn-in 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes trn-in {
+  from {
+    transform: translateX(-50%) scale(0.4);
+    opacity: 0;
+  }
+}
+.trn-auto {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  background: none;
+  border: 0;
+  font-size: calc(40 * var(--u));
+  --ow: 4;
+  min-height: 44px;
+}
+.trn-ico svg {
+  display: block;
+  width: calc(62 * var(--u));
+  height: calc(62 * var(--u));
+  min-width: 30px;
+  min-height: 30px;
+  filter: drop-shadow(0 calc(3 * var(--u)) 0 rgba(0, 0, 0, 0.3));
+}
+.trn-auto .ot {
+  font-size: max(calc(40 * var(--u)), 17px);
+}
+.trn-sw {
+  position: relative;
+  width: max(calc(84 * var(--u)), 42px);
+  height: max(calc(46 * var(--u)), 24px);
+  border-radius: 999px;
+  background: #2a2a34;
+  border: max(2px, calc(4 * var(--u))) solid var(--ink);
+  box-shadow: inset 0 calc(4 * var(--u)) 0 rgba(0, 0, 0, 0.35);
+  transition: background 0.18s;
+}
+.trn-sw span {
+  position: absolute;
+  top: 50%;
+  left: 6%;
+  width: 46%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff;
+  transform: translateY(-50%);
+  box-shadow: 0 calc(2 * var(--u)) 0 rgba(0, 0, 0, 0.3);
+  transition: left 0.18s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.trn-auto.on .trn-sw {
+  background: #3ee04a;
+}
+.trn-auto.on .trn-sw span {
+  left: 48%;
+}
+.trn-stop {
+  width: max(calc(200 * var(--u)), 104px);
+  height: max(calc(72 * var(--u)), 44px);
+  border: max(2px, calc(5 * var(--u))) solid #6e0d14;
+  border-radius: calc(14 * var(--u));
+  background: linear-gradient(#e6383f, #b81d26);
+  box-shadow: inset 0 calc(-7 * var(--u)) 0 rgba(90, 0, 0, 0.4), inset 0 calc(4 * var(--u)) 0 rgba(255, 255, 255, 0.25);
+  font-size: max(calc(44 * var(--u)), 20px);
+  --ow: 4;
+}
+.trn-stop:active,
+.trn-auto:active {
+  transform: scale(0.92);
+}
+
+.trn-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + 470 * var(--u));
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: max(calc(34 * var(--u)), 14px);
+  color: #b6ff3a;
+  --ow: 4;
+  animation: trn-pulse 1s ease-in-out infinite;
+}
+@keyframes trn-pulse {
+  50% {
+    transform: translateX(-50%) scale(1.07);
+  }
+}
+
+/* Click bubbles: a big ring with the cursor and the multiplier. */
+.trn-bubble {
+  position: absolute;
+  width: max(calc(180 * var(--u)), 88px);
+  height: max(calc(180 * var(--u)), 88px);
+  border-radius: 50%;
+  border: max(3px, calc(9 * var(--u))) solid var(--ink);
+  transform: translate(-50%, -50%);
+  touch-action: none;
+  will-change: transform, opacity;
+  box-shadow: 0 calc(6 * var(--u)) 0 rgba(0, 0, 0, 0.3);
+}
+.trn-bin {
+  position: absolute;
+  inset: 10%;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: trn-wob 0.9s ease-in-out infinite;
+}
+.trn-bin svg {
+  width: 72%;
+  height: 72%;
+  filter: drop-shadow(0 calc(4 * var(--u)) 0 rgba(0, 0, 0, 0.25));
+}
+@keyframes trn-wob {
+  50% {
+    transform: scale(1.08) rotate(-6deg);
+  }
+}
+.trn-bx {
+  position: absolute;
+  right: -18%;
+  bottom: -12%;
+  font-size: max(calc(66 * var(--u)), 30px);
+  line-height: 1;
+  --ow: 6;
+  transform: rotate(-8deg);
+}
+.trn-bubble.green {
+  background: radial-gradient(circle at 35% 30%, #d9ff8a, #4fd23a 70%);
+}
+.trn-bubble.green .trn-bin {
+  background: radial-gradient(circle at 40% 35%, #b6f27a, #3eb832);
+}
+.trn-bubble.purple {
+  background: radial-gradient(circle at 35% 30%, #e3c2ff, #9b3cf0 70%);
+}
+.trn-bubble.purple .trn-bin {
+  background: radial-gradient(circle at 40% 35%, #c79bff, #8a2ee0);
+}
+.trn-bubble.gold {
+  background: radial-gradient(circle at 35% 30%, #fff2a0, #ffb21a 70%);
+}
+.trn-bubble.gold .trn-bin {
+  background: radial-gradient(circle at 40% 35%, #ffe6a0, #f0a020);
+}
+.trn-bubble.rainbow {
+  background: conic-gradient(#ff4f6a, #ffb21a, #ffe14a, #5dff6a, #28c8ff, #8a5cff, #ff4fd8, #ff4f6a);
+  animation: trn-spin 2.4s linear infinite;
+}
+.trn-bubble.rainbow .trn-bin {
+  background: radial-gradient(circle at 40% 35%, #ffffff, #d8f0ff);
+  animation: trn-unspin 2.4s linear infinite;
+}
+.trn-bubble.rainbow .trn-bx {
+  color: #fff;
+}
+/* The rainbow ring turns via a background angle, not the element (it is placed by transform). */
+@property --trn-a {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+.trn-bubble.rainbow {
+  background: conic-gradient(from var(--trn-a), #ff4f6a, #ffb21a, #ffe14a, #5dff6a, #28c8ff, #8a5cff, #ff4fd8, #ff4f6a);
+}
+@keyframes trn-spin {
+  to {
+    --trn-a: 360deg;
+  }
+}
+@keyframes trn-unspin {
+  50% {
+    transform: scale(1.08);
+  }
+}
+.trn-bubble.ending {
+  animation: trn-blink 0.22s steps(2) infinite;
+}
+.trn-bubble.rainbow.ending {
+  animation: trn-spin 2.4s linear infinite, trn-blink 0.22s steps(2) infinite;
+}
+@keyframes trn-blink {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.trn-ring {
+  position: absolute;
+  width: max(calc(180 * var(--u)), 88px);
+  height: max(calc(180 * var(--u)), 88px);
+  border-radius: 50%;
+  border: max(4px, calc(12 * var(--u))) solid #fff;
+  will-change: transform, opacity;
+}
+.trn-ring.green {
+  border-color: #b8ff5a;
+}
+.trn-ring.purple {
+  border-color: #c58cff;
+}
+.trn-ring.gold {
+  border-color: #ffe14a;
+}
+.trn-ring.rainbow {
+  border-color: #ff7ad9;
+}
+.trn-big {
+  position: absolute;
+  font-size: max(calc(110 * var(--u)), 44px);
+  --ow: 7;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+.trn-big.green {
+  color: #b8ff5a;
+}
+.trn-big.purple {
+  color: #d2a6ff;
+}
+.trn-big.gold {
+  color: #ffe14a;
+}
+.trn-big.rainbow {
+  color: #ff7ad9;
+  font-size: max(calc(150 * var(--u)), 58px);
+}
+
+/* "+N" with the tube icon. */
+.trn-pop {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: calc(4 * var(--u));
+  white-space: nowrap;
+  font-size: max(calc(40 * var(--u)), 17px);
+  --ow: 4;
+  will-change: transform, opacity;
+}
+.trn-pop img {
+  width: max(calc(62 * var(--u)), 26px);
+  height: max(calc(62 * var(--u)), 26px);
+  object-fit: contain;
+}
+.trn-pop.tap {
+  color: #b6ff3a;
+}
+.trn-pop.bonus {
+  font-size: max(calc(60 * var(--u)), 24px);
+  color: #7fe0ff;
+}
+.trn-pop.bonus img {
+  width: max(calc(84 * var(--u)), 34px);
+  height: max(calc(84 * var(--u)), 34px);
+}
+.trn-fly {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max(calc(64 * var(--u)), 28px);
+  height: max(calc(64 * var(--u)), 28px);
+  object-fit: contain;
+  will-change: transform, opacity;
+}
+
+/* Portrait phones: the bottom bar is taller. */
+@media (orientation: portrait) and (max-width: 700px) {
+  .trn,
+  .trn-fx {
+    --u: max(calc(100vw / 860), 0.36px);
+  }
+  .trn-panel {
+    bottom: calc(var(--safe-b) + var(--hud-bottom, 300px) + 150 * var(--u));
+  }
+  .trn-hint {
+    bottom: calc(var(--safe-b) + var(--hud-bottom, 300px) + 360 * var(--u));
+  }
+}
+/* Short landscape phones: tuck the panel to the right of the Slide counter. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .trn-panel {
+    left: calc(50% + 470 * var(--u));
+    bottom: calc(var(--safe-b) + 120 * var(--u));
+    transform: none;
+    animation: none;
+  }
+  .trn-hint {
+    bottom: calc(var(--safe-b) + 330 * var(--u));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trn-bin,
+  .trn-hint,
+  .trn-bubble.rainbow {
+    animation: none;
+  }
+}
