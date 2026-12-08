@@ -72,12 +72,9 @@
   flex: none;
   filter: drop-shadow(0 calc(3 * var(--u)) 0 rgba(0, 0, 0, 0.35));
 }
+/* Solid fill: a gradient clipped to the text paints under the .ot outline, which hides it. */
 .hud-stat.wins .stat-num {
   color: #ffd21c;
-  background: linear-gradient(#fff36a, #ffc400 60%, #ff9d00);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
 }
 .hud-stat.rebirths .stat-num {
   color: #ff4256;

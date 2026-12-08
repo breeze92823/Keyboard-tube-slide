@@ -118,9 +118,9 @@ export function createFollowers(scene, playerGroup, look = mine) {
       geo.dispose()
       mat.dispose()
     },
-    update(dt, t, { speed, running, training }) {
+    update(dt, t, { speed, running, training, heading }) {
       const p = playerGroup.position
-      const yaw = playerGroup.rotation.y
+      const yaw = heading ?? playerGroup.rotation.y // a tilted rider passes its heading
       // Tube: round the waist, bobbing; on the lane / pad the player sits in it.
       if (running || training) {
         tubeHolder.position.set(0, 0.35, 0)

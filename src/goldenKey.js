@@ -1,6 +1,6 @@
 import { CylinderGeometry, Group, Mesh, MeshStandardMaterial, PointLight, TorusGeometry, BoxGeometry, ConeGeometry, AdditiveBlending, MeshBasicMaterial, DoubleSide } from 'three'
 import { AREAS, GOLDEN_KEY } from './config.js'
-import { S, addSlide, addWins, scaledSlide, scaledWins } from './state.js'
+import { S, addSlide, addWins, knobs, scaledSlide, scaledWins } from './state.js'
 import { sfx } from './audio/index.js'
 import { burst3d, RAINBOW } from './fx3d.js'
 import { floatText } from './interact.js'
@@ -72,7 +72,7 @@ export function createGoldenKey(scene, showBanner) {
       if (Math.hypot(px - key.position.x, pz - key.position.z) < 2.2) {
         key.visible = false
         next = rnd(...GOLDEN_KEY.every)
-        const wins = scaledWins(GOLDEN_KEY.winsMin)
+        const wins = Math.round(scaledWins(GOLDEN_KEY.winsMin) * knobs.winsMultiplier)
         const slide = scaledSlide(GOLDEN_KEY.slideShare)
         addWins(wins)
         addSlide(slide)

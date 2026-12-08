@@ -2,7 +2,10 @@
 // here may throw when the SDK is missing: a blocked sdk.bloxity.io leaves the
 // game fully playable on the default avatar and keyboard controls.
 // Docs: https://docs.bloxity.io/#html5
-import { GAME_SLUG, GAME_TITLE, SETTINGS, DEV_MODE, coerceSetting } from './config.js'
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { GAME_SLUG, GAME_TITLE, SETTINGS, DEV_MODE, LEADERBOARDS, coerceSetting } from './config.js'
+import { boxityEnv } from './boxityEnv.js'
 
 export function sdk() {
   if (DEV_MODE) return null
@@ -24,6 +27,10 @@ const proportionListeners = new Set()
 const authListeners = new Set()
 const settingListeners = new Set()
 const respawnListeners = new Set()
+const emoteListeners = new Set()
+const chatListeners = new Set()
+const adBreakListeners = new Set()
+const badgeListeners = new Set()
 const unsubscribers = []
 
 function emit(listeners, ...args) {
@@ -112,13 +119,7 @@ export function getPfp() {
   const raw = authState.user?.pfp || authState.guest?.pfp
   if (typeof raw !== 'string' || !raw) return ''
   try {
-    let base = 'https://static.bloxity.io'
-    try {
-      base = sdk()?.environment?.()?.staticUrl || base
-    } catch {
-      // Older SDK builds have no environment().
-    }
-    const url = new URL(raw, base)
+    const url = new URL(raw, boxityEnv().staticUrl)
     return /^https?:$/.test(url.protocol) ? url.href : ''
   } catch {
     return ''
@@ -142,8 +143,15 @@ export function init() {
   }
 
   try {
-    const onLocalhost = /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)
-    SDK.init(onLocalhost ? { gameSlug: GAME_SLUG, portalUrl: 'https://bloxity.io' } : { gameSlug: GAME_SLUG })
+    SDK.init({ gameSlug: GAME_SLUG })
+    // Platform features, announced at once (the portal decides its buttons as the game comes up).
+    quietly(() => SDK.game.registerFeature('emotes'))
+    quietly(() => SDK.leaderboard?.define(LEADERBOARDS)) // the toolbar's trophy button
+    quietly(() => SDK.ads?.declareScreens({ panel: {}, results: {}, gameplay: {} }))
+    quietly(() => unsubscribers.push(SDK.ads?.onBreakStart(() => emit(adBreakListeners, true))))
+    quietly(() => unsubscribers.push(SDK.ads?.onBreakEnd(() => emit(adBreakListeners, false))))
+    quietly(() => unsubscribers.push(SDK.chat?.onMessage((m) => emit(chatListeners, m))))
+    quietly(() => unsubscribers.push(SDK.badges?.onEarned((b) => emit(badgeListeners, b))))
     SDK.game.loadingStep(`Loading ${GAME_TITLE}`)
 
     for (const key of Object.keys(SETTINGS)) {
@@ -178,8 +186,11 @@ export function init() {
     }
 
     unsubscribers.push(
-      SDK.player.onEvent((event) => {
+      SDK.player.onEvent((event, data) => {
         if (event === 'respawn_request') emit(respawnListeners)
+        else if (event === 'play_emote' && typeof data === 'string') emit(emoteListeners, data)
+        else if (event === 'stop_emote') emit(emoteListeners, '')
+        else if (event === 'pointer_lock_changed' && data === false) document.exitPointerLock?.()
       }),
     )
 
@@ -215,10 +226,19 @@ export function notifyFirstFrame() {
   }
 }
 
+function quietly(fn) {
+  try {
+    return fn()
+  } catch (err) {
+    console.warn('[bloxity] call failed', err)
+    return undefined
+  }
+}
+
 export function teardown() {
   for (const off of unsubscribers.splice(0)) {
     try {
-      off()
+      off?.()
     } catch {
       // Tearing down anyway.
     }
@@ -379,5 +399,135 @@ export function requestFullscreen(on) {
     else SDK.portal.exitFullscreen()
   } catch {
     // Ignore.
+  }
+}
+
+// --- Platform features -------------------------------------------------
+const subscribe = (set) => (fn) => {
+  set.add(fn)
+  return () => set.delete(fn)
+}
+export const onEmote = subscribe(emoteListeners) // fn(emoteId), '' = stop
+export const onChat = subscribe(chatListeners) // fn({ userId, username, text, isGif, isLocalPlayer })
+export const onAdBreak = subscribe(adBreakListeners) // fn(running)
+export const onBadge = subscribe(badgeListeners)
+
+// The session token the game server verifies ('' without one).
+export function getToken() {
+  try {
+    return sdk()?.auth.getToken?.() || ''
+  } catch {
+    return ''
+  }
+}
+
+// A player's chat line above `target` (their character's group), in Boxity's bubble style.
+export function chatBubble(target, message, height) {
+  try {
+    const chat = sdk()?.chat
+    return chat ? chat.attachBubble(THREE, target, chat.bubbleText(message), { height }) : null
+  } catch (err) {
+    console.warn('[bloxity] chat bubble failed', err)
+    return null
+  }
+}
+
+// Friend-join toasts (Boxity only shows them for actual friends).
+export function reportPlayer(name, wasThere) {
+  try {
+    sdk()?.game[wasThere ? 'playerInRoom' : 'playerJoined']?.(name)
+  } catch {
+    // Ignore.
+  }
+}
+
+export function adScreen(type) {
+  try {
+    sdk()?.ads?.screen(type)
+  } catch {
+    // Ignore.
+  }
+}
+export function adsAvailable() {
+  try {
+    return !!sdk()?.ads?.isAvailable()
+  } catch {
+    return false
+  }
+}
+// { status: 'completed' | ..., rewardToken? }
+export async function showRewarded(placement) {
+  try {
+    return (await sdk()?.ads?.showRewarded(placement)) ?? { status: 'disabled' }
+  } catch {
+    return { status: 'error' }
+  }
+}
+
+// The player's choice in the game's own Settings window, saved for every Boxity game.
+export function saveSetting(key, value) {
+  try {
+    sdk()?.settings.set?.({ [key]: value })
+  } catch {
+    // Ignore.
+  }
+}
+
+// --- Looks (any player's: ids only travel between players, never URLs) ----------------
+export function getOutfitKey() {
+  try {
+    return sdk()?.avatar.getOutfitKey?.() || ''
+  } catch {
+    return ''
+  }
+}
+export function skinTextureUrlFor(equipped) {
+  try {
+    const url = sdk()?.avatar.getSkinTextureUrlFor?.(equipped)
+    return typeof url === 'string' && url ? url : null
+  } catch {
+    return null
+  }
+}
+export function accessorySlots() {
+  try {
+    const slots = sdk()?.avatar.getAccessorySlots?.()
+    return Array.isArray(slots) && slots.length ? slots : undefined
+  } catch {
+    return undefined
+  }
+}
+export function accessoryUrlsFor(field, id) {
+  try {
+    return sdk()?.avatar.getAccessoryUrls?.(field, id) ?? null
+  } catch {
+    return null
+  }
+}
+// The platform character kit: the whole outfit on our player.glb rig, or null (switched off,
+// a custom character, an older SDK) so the caller dresses it by hand.
+export async function dressWithKit(root, outfitKey) {
+  try {
+    const kit = sdk()?.character
+    if (!kit || !outfitKey || !kit.canDress(outfitKey)) return null
+    return await kit.dress({ THREE, GLTFLoader, root, outfitKey, proportions: 'game' })
+  } catch (err) {
+    console.warn('[bloxity] character kit failed', err)
+    return null
+  }
+}
+// A player's own uploaded character { glbUrl, textureUrl, rig }, or null.
+export async function getCharacterFor(equipped) {
+  try {
+    return (await sdk()?.avatar.getCharacterFor?.(equipped)) ?? null
+  } catch {
+    return null
+  }
+}
+export function characterAccessoryMatrix(character, bone) {
+  try {
+    return sdk()?.avatar.characterAccessoryMatrix?.(character, bone) ?? null
+  } catch {
+    return null
   }
 }

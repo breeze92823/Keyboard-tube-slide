@@ -89,6 +89,22 @@ body.running .hud-pass {
   height: 92%;
   object-fit: contain;
 }
+.sb-rival {
+  position: absolute;
+  top: 72%;
+  width: clamp(18px, 3.6vmin, 30px);
+  height: clamp(18px, 3.6vmin, 30px);
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: #ff8a1f;
+  border: 2px solid #15131c;
+  color: #fff;
+  font: 700 clamp(11px, 2vmin, 16px) / 1 Fredoka, sans-serif;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 2;
+}
 .sb-best {
   position: absolute;
   top: -8px;
