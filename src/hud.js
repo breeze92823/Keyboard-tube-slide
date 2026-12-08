@@ -21,6 +21,10 @@ const h = (html) => {
   return t.content.firstElementChild
 }
 
+// Portrait phones fold the six menu tiles behind this button (hud.css), so the screen stays
+// free for the joystick and camera drag.
+const MENU_ICON = `<svg viewBox="0 0 100 100"><g fill="#fff" stroke="#15131c" stroke-width="7"><rect x="12" y="12" width="32" height="32" rx="8"/><rect x="56" y="12" width="32" height="32" rx="8"/><rect x="12" y="56" width="32" height="32" rx="8"/><rect x="56" y="56" width="32" height="32" rx="8"/></g></svg>`
+
 let root = null
 const el = {}
 let padMult = 0
@@ -33,6 +37,7 @@ export function buildHud() {
         <div class="hud-stat rebirths">${ICONS.rebirth}<span class="stat-num ot">0</span></div>
         <div class="hud-stat wins">${ICONS.trophy}<span class="stat-num ot">0</span></div>
       </div>
+      <button type="button" class="hud-menu" aria-label="Menu" aria-expanded="false"><span class="tile-art">${MENU_ICON}</span><span class="tile-label ot">Menu</span><span class="badge ot" data-badge="menu" hidden>!</span></button>
       <div class="hud-grid">
         <button type="button" class="hud-tile shop" data-win="shop"><span class="tile-art">${ICONS.shop}</span><span class="tile-label ot">Shop</span><span class="badge ot" data-badge="shop">!</span></button>
         <button type="button" class="hud-tile rebirth" data-win="rebirth"><span class="tile-art">${ICONS.rebirth}</span><span class="tile-label ot">Rebirth</span><span class="badge pct ot" data-badge="rebirth">0%</span></button>
@@ -92,7 +97,18 @@ export function buildHud() {
     banner: q('.hud-banner'),
     fb: q('.fb'),
     bottom: q('.hud-bottom'),
+    menu: q('.hud-menu'),
+    menuBadge: q('[data-badge="menu"]'),
   })
+  const setMenu = (open) => {
+    root.classList.toggle('menu-open', open)
+    el.menu.setAttribute('aria-expanded', String(open))
+  }
+  el.menu.addEventListener('click', () => setMenu(!root.classList.contains('menu-open')))
+  // A tap anywhere outside the open menu folds it again.
+  window.addEventListener('pointerdown', (e) => {
+    if (root.classList.contains('menu-open') && !e.target.closest?.('.hud-left')) setMenu(false)
+  }, true)
 
   // Thumbnails rendered by the game's own renderer.
   const thumbs = () => {
@@ -106,7 +122,11 @@ export function buildHud() {
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button')
     if (!b) return
-    if (b.dataset.win) openWindow(b.dataset.win)
+    if (b.dataset.win) {
+      root.classList.remove('menu-open')
+      el.menu.setAttribute('aria-expanded', 'false')
+      openWindow(b.dataset.win)
+    }
     else if (b.dataset.pass) offer(b)
     else if (b.dataset.pack) pack(b)
   })
@@ -182,13 +202,14 @@ function refresh() {
   const g = giftsReady()
   el.giftsBadge.hidden = !g
   el.giftsBadge.textContent = g
+  el.menuBadge.hidden = !(g || prog >= 1)
   const pu = unclaimedPass()
   el.passBadge.hidden = !pu
   el.dailyBadge.hidden = !dailyReady()
   const tier = passTier()
   el.passLevel.textContent = tier
   el.passFill.style.width = tier >= PASS.tiers ? '100%' : `${((S.passXp % PASS.xpPerTier) / PASS.xpPerTier) * 100}%`
-  el.auto.textContent = `Autoslide: ${S.autoslide ? 'ON' : 'OFF'}`
+  el.auto.innerHTML = `<span class="as-k">Autoslide</span><span class="as-sep">: </span><span class="as-v">${S.autoslide ? 'ON' : 'OFF'}</span>`
   el.auto.classList.toggle('on', S.autoslide)
   for (const b of root.querySelectorAll('[data-pass]')) {
     const def = SHOP.passes.find((p) => p.id === b.dataset.pass)
