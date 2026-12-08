@@ -26,7 +26,8 @@ import { createEmitter } from './particles.js'
 import { player, resetPlayer } from './player.js'
 import { syncYawToPlayer } from './camera.js'
 import { inputState } from './input.js'
-import { S, addSlide, addWins, finishRun, gainPerTick, winsMultiplier } from './state.js'
+import { S, addSlide, addWins, finishRun, gainPerTick, setting, winsMultiplier } from './state.js'
+import { vibrate } from './feedback.js'
 import { burst3d, RAINBOW } from './fx3d.js'
 import { sfx, setSlideLoop } from './audio/index.js'
 import * as ride from './audio/slideSfx.js'
@@ -394,8 +395,8 @@ export function buildLane(scene) {
     trophies.forEach((t, i) => {
       const ang = (i / trophies.length) * Math.PI * 2
       t.m.visible = true
-      t.m.position.set(p.x, p.y + 1.5, p.z)
-      t.v.set(Math.cos(ang) * 6 + fr.t.x * 10, 7 + Math.random() * 5, Math.sin(ang) * 6 + fr.t.z * 10)
+      t.m.position.set(p.x + fr.t.x * 5, p.y + 1.5, p.z + fr.t.z * 5) // ahead of the tube, away from the camera
+      t.v.set(Math.cos(ang) * 6 + fr.t.x * (12 + run.v * 0.9), 7 + Math.random() * 5, Math.sin(ang) * 6 + fr.t.z * (12 + run.v * 0.9))
       t.life = 1.4 + Math.random() * 0.4
       t.m.scale.setScalar(0.01)
       t.spin = (Math.random() - 0.5) * 12
@@ -409,7 +410,7 @@ export function buildLane(scene) {
       t.m.position.addScaledVector(t.v, dt)
       t.m.rotation.y += t.spin * dt
       const k = t.life > 1.2 ? 1 - (t.life - 1.2) / 0.4 : Math.min(1, t.life * 2)
-      t.m.scale.setScalar(Math.max(0.01, k * 1.3))
+      t.m.scale.setScalar(Math.max(0.01, k * 0.9))
       if (t.life <= 0) t.m.visible = false
     }
   }
@@ -479,9 +480,6 @@ export function buildLane(scene) {
   const pop = document.createElement('div')
   pop.className = 'sb-pop'
   document.body.append(pop)
-  const secTitle = document.createElement('div')
-  secTitle.className = 'sb-section ot'
-  document.body.append(secTitle)
   const result = document.createElement('div')
   result.className = 'run-result'
   result.hidden = true
@@ -505,13 +503,6 @@ export function buildLane(scene) {
     pop.classList.add('show')
   }
   function showSection(i) {
-    const sec = SLIDE_SECTIONS[i]
-    secTitle.textContent = sec.sign
-    secTitle.style.setProperty('--a', sec.bar[0])
-    secTitle.style.setProperty('--b', sec.bar[1])
-    secTitle.classList.remove('show')
-    void secTitle.offsetWidth
-    secTitle.classList.add('show')
     cells.forEach((c, k) => c.classList.toggle('on', k === i))
     cells[i].classList.remove('hit')
     void cells[i].offsetWidth
@@ -607,6 +598,7 @@ export function buildLane(scene) {
     run.best = S.bestDistance
     run.passedBest = false
     run.lastSec = 0
+    run.frameS = 0
     run.wobble = 0
     resetRings()
     ringLo = 0
@@ -709,6 +701,17 @@ export function buildLane(scene) {
     }
   }
 
+  function collect(r) {
+    r.taken = true
+    const n = ringValue()
+    addSlide(n)
+    run.combo = run.comboT > 0 ? run.combo + 1 : 0
+    run.comboT = 1.6
+    ride.ring(run.combo)
+    floatText(r.p.x, r.p.y + 0.8, r.p.z, `+${short(n)}`, 'ring')
+    burst3d(r.p.x, r.p.y, r.p.z, { n: 16, colors: ['#5fc8ff', '#ffffff', '#2a7bff'], speed: [2, 6], up: 2, life: [0.35, 0.7], size: [0.3, 0.55], dir: [fr.t.x * run.v * 0.5, 0, fr.t.z * run.v * 0.5], drag: 3 })
+  }
+
   // Autoslide steers toward the next ring.
   function autopilot() {
     for (let i = ringLo; i < rings.length && rings[i].s < run.s + 70; i++) {
@@ -731,7 +734,7 @@ export function buildLane(scene) {
         if (due > 0) {
           run.paid += due
           addWins(due)
-          popText(`<span class="pt-cup"></span>+${short(due)} Wins!`, 'wins')
+          popText(`<div class="pp-sec" style="--a:${SLIDE_SECTIONS[i].bar[0]};--b:${SLIDE_SECTIONS[i].bar[1]}">${SLIDE_SECTIONS[i].sign}</div><div class="pp-main"><span class="pt-cup"></span>+${short(due)} Wins!</div>`, 'wins')
           floatText(p.x, p.y + 3, p.z, `+${short(due)}`, 'wins')
         }
         trophyBurst(p, fr)
@@ -752,6 +755,7 @@ export function buildLane(scene) {
         ride.land(0.6 + e[1] * 0.6)
         cam.trauma = Math.max(cam.trauma, 0.45 + e[1] * 0.35)
         cam.kick = -6
+        vibrate(40 + Math.round(e[1] * 40))
         pressAt(run.s, run.a, 2.2, 2.6, 2)
         burst3d(p.x, p.y + 0.4, p.z, { n: 60, colors: [sec.liquid, '#ffffff', sec.liquid], speed: [4, 11], up: 6, life: [0.5, 1.1], size: [0.4, 0.9], kind: 'glow' })
         flash('white')
@@ -786,6 +790,7 @@ export function buildLane(scene) {
     const p = player.position
     burst3d(p.x, p.y + 2, p.z, { n: 110, colors: RAINBOW, speed: [4, 11], up: 7, life: [0.9, 1.7], size: [0.3, 0.6], kind: 'confetti', gravity: 7, drag: 1.2 })
     result.innerHTML = `<div class="rr-title">${best ? 'NEW BEST!' : 'NICE SLIDE!'}</div><div class="rr-dist">${commas(run.D)}m</div><div class="rr-wins">+${short(total)} Wins</div><div class="rr-sec">${SLIDE_SECTIONS[sectionAt(run.D)].name}</div>`
+    pop.classList.remove('show') // the result card takes the centre
     result.hidden = false
     result.classList.remove('pop')
     void result.offsetWidth
@@ -822,20 +827,31 @@ export function buildLane(scene) {
     if (!cam.init) {
       cam.pos.copy(camera.position)
       cam.look.set(p.x, p.y + 1, p.z)
+      cam.rel = null
+      cam.lookRel = null
       cam.init = true
     }
     if (run.phase === 'ride') {
-      const back = 8.5 + vk * 4
-      frameAt(Math.max(-12, run.s - back), cf)
-      // Behind, above, and drifting toward the rider's side so wall rides stay framed.
-      const lat = clamp(run.a, -AMAX, AMAX) * 0.55
-      const up = 3.6 + vk * 1.6 + (run.air ? run.air.H * 0.35 : 0)
-      want.set(cf.p.x + cf.r.x * lat + cf.u.x * up, cf.p.y + cf.r.y * lat + cf.u.y * up, cf.p.z + cf.r.z * lat + cf.u.z * up)
-      frameAt(run.s + 7 + vk * 14, cf)
-      wantLook.set(p.x * 0.55 + cf.p.x * 0.45, p.y + 1.1, p.z * 0.55 + cf.p.z * 0.45)
-      const k = 1 - Math.exp(-dt * 9)
-      cam.pos.lerp(want, k)
-      cam.look.lerp(wantLook, 1 - Math.exp(-dt * 14))
+      // The camera rides with the tube: its offset from the rider (behind, above, toward
+      // the centre line so wall rides stay framed) is smoothed, never its position, so
+      // it can't fall behind at 300 m/s.
+      const back = 6.4 + vk * 2.6
+      const up = 2.9 + vk * 0.9 - (run.air ? run.air.H * 0.25 : 0)
+      const lat = -clamp(run.a, -AMAX, AMAX) * 0.35
+      frameAt(run.s, cf)
+      want.set(-cf.t.x * back + cf.r.x * lat + cf.u.x * up, -cf.t.y * back + cf.r.y * lat + cf.u.y * up, -cf.t.z * back + cf.r.z * lat + cf.u.z * up)
+      if (!cam.rel) cam.rel = new Vector3().copy(cam.pos).sub(p)
+      cam.rel.lerp(want, 1 - Math.exp(-dt * 5))
+      cam.pos.set(p.x + cam.rel.x, p.y + cam.rel.y, p.z + cam.rel.z)
+      // Look a little ahead down the slide.
+      const ahead = 5 + vk * 9
+      frameAt(run.s + ahead, cf)
+      wantLook.set(cf.p.x - p.x + (cf.u.x * 1.2), cf.p.y - p.y + 1.4 + cf.u.y * 0.2, cf.p.z - p.z + (cf.u.z * 1.2))
+      wantLook.multiplyScalar(0.5)
+      wantLook.y += 0.7
+      if (!cam.lookRel) cam.lookRel = new Vector3().copy(wantLook)
+      cam.lookRel.lerp(wantLook, 1 - Math.exp(-dt * 8))
+      cam.look.set(p.x + cam.lookRel.x, p.y + cam.lookRel.y, p.z + cam.lookRel.z)
       // Lean into the wall the tube is riding.
       profile(run.a, q)
       const rollWant = clamp(-q.nx * 0.42 + inputState.move.x * -0.05, -0.45, 0.45)
@@ -852,13 +868,15 @@ export function buildLane(scene) {
     }
     cam.trauma = Math.max(0, cam.trauma - dt * 1.6)
     cam.kick *= Math.exp(-dt * 3.5)
-    const sh = cam.trauma * cam.trauma * 0.7
+    // Settings > FOV Shake off: no shake, no speed FOV.
+    const shakeOn = setting('fovShake')
+    const sh = shakeOn ? cam.trauma * cam.trauma * 0.7 : 0
     camera.position.set(cam.pos.x + (Math.random() - 0.5) * sh, cam.pos.y + (Math.random() - 0.5) * sh, cam.pos.z + (Math.random() - 0.5) * sh)
     frameAt(run.s, cf)
     upV.set(cf.u.x * Math.cos(cam.roll) + cf.r.x * Math.sin(cam.roll), cf.u.y * Math.cos(cam.roll) + cf.r.y * Math.sin(cam.roll), cf.u.z * Math.cos(cam.roll) + cf.r.z * Math.sin(cam.roll))
     camera.up.copy(upV)
     camera.lookAt(cam.look)
-    const fov = 66 + vk * 26 + cam.kick
+    const fov = shakeOn ? 66 + vk * 26 + cam.kick : 72
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov
       camera.updateProjectionMatrix()
@@ -875,6 +893,7 @@ export function buildLane(scene) {
   return {
     jets,
     isRunning: () => run.active,
+    run, // (dev: window.__game.lane.run)
     speed: () => (run.active ? run.v : 0),
     start,
     attach(group, camera) {
@@ -912,26 +931,23 @@ export function buildLane(scene) {
             run.row = row
           }
         }
-        // Rings near the tube.
-        while (ringLo < rings.length && rings[ringLo].s < run.s - 6) {
-          ringMesh.setMatrixAt(ringLo, ringMatrix(ringLo, 0, false)) // behind: gone
+        // Rings: swept along the distance covered since last frame, so none slip
+        // between two frames at 300 m/s.
+        const fromS = run.frameS ?? run.s
+        const lift = run.air ? run.air.H * 4 * (run.air.t / run.air.T) * (1 - run.air.t / run.air.T) : 0
+        for (let i = ringLo; i < rings.length && rings[i].s < run.s + 1.4; i++) {
+          const r = rings[i]
+          if (!r.taken && r.s > fromS - 1.4 && Math.abs(r.a - run.a) < 1.7 && lift < 2.2) collect(r)
+        }
+        run.frameS = run.s
+        while (ringLo < rings.length && rings[ringLo].s < run.s - 0.6) {
+          // Missed (or behind): gone, with a puff, so the chase camera never flies through it.
+          const rr = rings[ringLo]
+          if (!rr.taken) burst3d(rr.p.x, rr.p.y, rr.p.z, { n: 5, colors: ['#9fdcff', '#ffffff'], speed: [1, 2], up: 0.5, life: [0.2, 0.35], size: [0.25, 0.4] })
+          ringMesh.setMatrixAt(ringLo, ringMatrix(ringLo, 0, false))
           ringLo++
         }
-        tmpV.set(p.x, p.y + 0.9, p.z)
-        for (let i = ringLo; i < rings.length && rings[i].s < run.s + RING_RANGE; i++) {
-          const r = rings[i]
-          if (!r.taken && Math.abs(r.s - run.s) < 2.4 && r.p.distanceTo(tmpV) < 2.1) {
-            r.taken = true
-            const n = ringValue()
-            addSlide(n)
-            run.combo = run.comboT > 0 ? run.combo + 1 : 0
-            run.comboT = 1.6
-            ride.ring(run.combo)
-            floatText(r.p.x, r.p.y + 0.8, r.p.z, `+${short(n)}`, 'ring')
-            burst3d(r.p.x, r.p.y, r.p.z, { n: 16, colors: ['#5fc8ff', '#ffffff', '#2a7bff'], speed: [2, 6], up: 2, life: [0.35, 0.7], size: [0.3, 0.55], dir: [fr.t.x * run.v * 0.5, 0, fr.t.z * run.v * 0.5], drag: 3 })
-          }
-          ringMesh.setMatrixAt(i, ringMatrix(i, t))
-        }
+        for (let i = ringLo; i < rings.length && rings[i].s < run.s + RING_RANGE; i++) ringMesh.setMatrixAt(i, ringMatrix(i, t))
         ringMesh.instanceMatrix.needsUpdate = true
         run.comboT -= dt
 

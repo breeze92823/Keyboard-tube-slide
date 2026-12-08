@@ -29,7 +29,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: calc(var(--uiw-top) + 44 * var(--uiw-u)) 0 0;
+  padding: calc(var(--uiw-top) + 8 * var(--uiw-u)) 0 0;
   box-sizing: border-box;
   background: rgba(10, 30, 60, 0.06);
   -webkit-backdrop-filter: blur(6px);
@@ -68,13 +68,20 @@
 }
 
 /* --- Frame ---------------------------------------------------------------------- */
+/* Reference layout: a dark-outlined frame with a coloured, studded title bar (icon, title, red X)
+   over a dark translucent studded panel. --hc = the title bar colours (set per window). */
 .uiw-dialog {
+  --hc: linear-gradient(#ff5560, #e8303c);
+  --stud: radial-gradient(circle, rgba(255, 255, 255, 0.16) 30%, rgba(0, 0, 0, 0.08) 33%, transparent 40%);
   position: relative;
+  display: flex;
+  flex-direction: column;
   width: calc(var(--uiw-w) * var(--uiw-u));
-  min-height: calc(var(--uiw-h) * var(--uiw-u));
-  background: #fff;
-  border: max(2px, calc(5 * var(--uiw-u))) solid var(--uiw-ink);
-  border-radius: calc(30 * var(--uiw-u));
+  height: calc(var(--uiw-h) * var(--uiw-u));
+  background: var(--stud) 0 0 / calc(36 * var(--uiw-u)) calc(36 * var(--uiw-u)), rgba(38, 46, 58, 0.86);
+  border: max(2px, calc(6 * var(--uiw-u))) solid var(--uiw-ink);
+  border-radius: calc(8 * var(--uiw-u));
+  box-shadow: 0 calc(10 * var(--uiw-u)) 0 rgba(0, 0, 0, 0.25);
   touch-action: manipulation;
 }
 .uiw-dialog.pop {
@@ -91,56 +98,63 @@
   }
 }
 
-/* Title: icon + outlined white text centred on the top border, left overhang. */
+/* Title bar: icon + big outlined white title, room on the right for the X. */
 .uiw-title {
-  position: absolute;
-  left: calc(-30 * var(--uiw-u));
-  top: calc(-42 * var(--uiw-u));
-  height: calc(80 * var(--uiw-u));
+  position: relative;
+  flex: none;
+  height: calc(118 * var(--uiw-u));
   display: flex;
   align-items: center;
-  gap: calc(15 * var(--uiw-u));
+  gap: calc(16 * var(--uiw-u));
+  padding: 0 calc(130 * var(--uiw-u)) 0 calc(24 * var(--uiw-u));
+  background: var(--stud) 0 0 / calc(30 * var(--uiw-u)) calc(30 * var(--uiw-u)), var(--hc);
+  border-bottom: max(2px, calc(6 * var(--uiw-u))) solid var(--uiw-ink);
+  border-radius: calc(3 * var(--uiw-u)) calc(3 * var(--uiw-u)) 0 0;
+  box-shadow: inset 0 calc(-10 * var(--uiw-u)) 0 rgba(0, 0, 0, 0.14), inset 0 calc(6 * var(--uiw-u)) 0 rgba(255, 255, 255, 0.25);
   pointer-events: none;
 }
 .uiw-title-icon {
-  width: calc(78 * var(--uiw-u));
-  height: calc(78 * var(--uiw-u));
+  width: calc(96 * var(--uiw-u));
+  height: calc(96 * var(--uiw-u));
   flex: none;
+  filter: drop-shadow(0 calc(4 * var(--uiw-u)) 0 rgba(0, 0, 0, 0.3));
 }
 .uiw-title-icon img,
 .uiw-title-icon svg {
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: contain;
 }
 .uiw-title h2 {
   margin: 0;
   font: inherit;
-  font-size: calc(68 * var(--uiw-u));
+  font-size: calc(60 * var(--uiw-u));
   line-height: 1;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
   color: #fff;
-  --ow: 7;
+  white-space: nowrap;
+  --ow: 6;
 }
 
-/* Close: red tilted square on the top-right corner. */
+/* Close: red square X inside the title bar's right end. */
 .uiw-close {
   position: absolute;
-  right: calc(-50 * var(--uiw-u));
-  top: calc(-43 * var(--uiw-u));
-  width: max(44px, calc(88 * var(--uiw-u)));
-  height: max(44px, calc(88 * var(--uiw-u)));
+  right: calc(12 * var(--uiw-u));
+  top: calc(12 * var(--uiw-u));
+  z-index: 2;
+  width: max(44px, calc(94 * var(--uiw-u)));
+  height: max(44px, calc(94 * var(--uiw-u)));
   padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   border: max(2px, calc(5 * var(--uiw-u))) solid var(--uiw-ink);
-  border-radius: calc(18 * var(--uiw-u));
+  border-radius: calc(6 * var(--uiw-u));
   background: linear-gradient(#ff5d60, #f0393c 55%, #e5272b);
   box-shadow:
     inset 0 calc(-7 * var(--uiw-u)) 0 rgba(140, 0, 0, 0.35),
     inset 0 calc(5 * var(--uiw-u)) 0 rgba(255, 255, 255, 0.22);
-  transform: rotate(6deg);
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
@@ -150,14 +164,17 @@
   height: 78%;
 }
 .uiw-close:active {
-  transform: rotate(6deg) scale(0.92);
+  transform: scale(0.92);
 }
 
 .uiw-body {
+  position: relative;
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  padding: 0 calc(46 * var(--uiw-u)) calc(29 * var(--uiw-u));
+  min-height: 0;
+  padding: calc(22 * var(--uiw-u)) calc(22 * var(--uiw-u)) calc(26 * var(--uiw-u));
 }
 
 /* --- Shared pieces --------------------------------------------------------------- */

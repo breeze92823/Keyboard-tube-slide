@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Clock, Group, PCFSoftShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
+import { ACESFilmicToneMapping, Clock, Group, PCFSoftShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three'
 import { CAMERA, ECON, graphicsPreset, RENDER, AREAS } from './config.js'
 import * as bloxity from './bloxity.js'
 import { install as installInput, onAnyKey, onKey } from './input.js'
@@ -30,10 +30,16 @@ import { setCamera, toScreen, updateInteract } from './interact.js'
 import { createTrainUi } from './trainUi.js'
 import { hatching } from './hatch.js'
 import { installAudio, sfx, setFxLevel, setMusicLevel, updateAudio } from './audio/index.js'
-import { S, addSlide, gainPerTick, on, slideUnlocked, tickPlaytime } from './state.js'
+import { S, addSlide, equippedPets, gainPerTick, on, slideUnlocked, tickPlaytime } from './state.js'
+import { initNet, net, setPresence } from './net.js'
+import { createRemotePlayers, myLook } from './remotePlayers.js'
 import { ECON as E } from './training.js'
 import { short } from './format.js'
 import { toast } from './feedback.js'
+
+// The save first (the browser save now, the server's once it answers), so everything built
+// below starts from it.
+initNet()
 
 // Boot order: Bloxity SDK -> renderer -> Rapier (async wasm) -> hub + sky + lighting,
 // player body -> HUD -> avatar (async, swaps in when ready) -> loop.
@@ -158,13 +164,15 @@ buildHud()
 const goldenKey = createGoldenKey(scene, showBanner)
 
 // --- Settings + audio levels ---------------------------------------------------------------
+// Settings > Music / Sound Effects switch the buses on and off (saved with the progress).
 const applyAudio = () => {
-  setMusicLevel(S.settings.music)
-  setFxLevel(S.settings.sfx)
+  setMusicLevel(S.settings.music !== false ? 0.7 : 0)
+  setFxLevel(S.settings.sfx !== false ? 0.85 : 0)
 }
 applyAudio()
+on('settings', applyAudio)
 setSettingsHooks({
-  audio: applyAudio,
+  apply: applyAudio,
   quality: () => quality ?? bloxity.settings.graphics_quality,
   setQuality: (q) => applySetting('graphics_quality', q),
   respawn: () => !lane.isRunning() && respawn(),
@@ -282,6 +290,30 @@ function updateTraining(dt) {
   }
 }
 
+// --- Multiplayer -----------------------------------------------------------------------------
+// What the others see of this player, and the others themselves.
+const others = createRemotePlayers(scene)
+const forward = new Vector3()
+const cm = (v) => Math.round(v * 100) / 100
+setPresence(() => {
+  const p = player.renderPosition
+  const running = lane.isRunning()
+  // The facing comes off the drawn body, so it follows the slide's curves on a run.
+  forward.set(0, 0, 1).applyQuaternion(playerGroup.quaternion)
+  return {
+    pose: {
+      x: cm(p.x),
+      y: cm(p.y),
+      z: cm(p.z),
+      yaw: cm(Math.atan2(forward.x, forward.z)),
+      speed: cm(running ? lane.speed() : Math.hypot(player.velocity.x, player.velocity.z)),
+      mode: running ? 2 : pad ? 1 : 0,
+    },
+    loadout: { tube: S.tube, trail: S.trail, pets: equippedPets().map((pet) => pet.id) },
+    avatar: myLook(),
+  }
+})
+
 // --- Loop -----------------------------------------------------------------------------------
 const clock = new Clock()
 let shownLoading = true
@@ -318,6 +350,7 @@ renderer.setAnimationLoop(() => {
   eggs.update(dt, t, p.x, p.z, busy || running)
   lane.update(dt, t, !busy && !pad)
   followers.update(dt, t, { speed, running, training: !!pad })
+  others.update(dt, t, camera.position)
   goldenKey.update(dt, t, p.x, p.z, running)
   updateInteract(p.x, p.z, busy || running || eggs.nearEgg())
   lighting.update(dt, playerGroup.position)
@@ -357,6 +390,6 @@ if (import.meta.env.DEV) {
     resetPlayer({ x, y, z }, facing)
     syncYawToPlayer()
   }
-  window.__game = { player, scene, renderer, camera, postfx, bodies: bodyCount, toggleMode, teleport, S, lane }
+  window.__game = { others, player, scene, renderer, camera, postfx, bodies: bodyCount, toggleMode, teleport, S, lane, net }
 }
 void E

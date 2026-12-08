@@ -558,7 +558,7 @@ function buildClouds(root) {
   for (let s = HUB.cut + 20; s < LENGTH; s += 30 + rnd() * 30) {
     frameAt(s, f)
     const side = rnd() < 0.5 ? -1 : 1
-    const d = 20 + rnd() * 50
+    const d = 32 + rnd() * 50
     const cx = f.p.x + f.r.x * side * d
     const cz = f.p.z + f.r.z * side * d
     const cy = f.p.y + 2 + rnd() * 14

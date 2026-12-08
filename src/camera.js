@@ -3,6 +3,7 @@ import { player } from './player.js'
 import { segmentClear } from './physics.js'
 import { isFirstPerson, onModeChanged, setMode } from './modes.js'
 import { CAMERA, PHYSICS } from './config.js'
+import { setting } from './state.js'
 
 // One camera, two modes (modes.js). Character mode is a third-person chase cam
 // (ported from Clean Leaves for Loot): it owns its own yaw/pitch and orbits the
@@ -108,7 +109,7 @@ export function update(camera, dt) {
   const speed = Math.hypot(player.velocity.x, player.velocity.z)
   const targetRush = clamp((speed - PHYSICS.walkSpeed) / (PHYSICS.sprintSpeed - PHYSICS.walkSpeed), 0, 1)
   rush += (targetRush - rush) * (1 - Math.exp(-CAMERA.speedEase * dt))
-  const fov = CAMERA.fov + CAMERA.speedFov * rush
+  const fov = CAMERA.fov + (setting('fovShake') ? CAMERA.speedFov * rush : 0)
   if (Math.abs(camera.fov - fov) > 0.01) {
     camera.fov = fov
     camera.updateProjectionMatrix()

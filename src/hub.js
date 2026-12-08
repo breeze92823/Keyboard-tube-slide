@@ -30,7 +30,7 @@ import { mulberry32, paintLaneWater, toTexture } from './textures.js'
 import { makeClouds } from './world.js'
 import { createEmitter } from './particles.js'
 import { clock, short } from './format.js'
-import { S } from './state.js'
+import { S, on } from './state.js'
 
 // The hub: a walled toy-brick park. The floor is one merged mesh of studded 4 m
 // plates (grass checker, raised lavender paths, a sand plaza for the eggs), brick
@@ -302,7 +302,7 @@ function boardCanvas(title, rows) {
   ctx.fillStyle = '#ffffff'
   ctx.strokeText(title, 256, 50)
   ctx.fillText(title, 256, 50)
-  const rowH = (640 - 90) / rows.length
+  const rowH = (640 - 90) / Math.max(rows.length, BOARDS.rows)
   rows.forEach((r, i) => {
     const y = 90 + i * rowH
     ctx.fillStyle = r.me ? 'rgba(255,215,60,0.85)' : i % 2 ? 'rgba(255,255,255,0.65)' : 'rgba(225,238,255,0.8)'
@@ -363,14 +363,29 @@ function buildBoards(root) {
 
   const rand = mulberry32(99)
   const rivalScale = RIVALS.map(() => 0.25 + rand() * 0.75)
+  // The server's boards (net.js `leaderboard`: saved players, ranks) once connected; until then
+  // local rivals + you.
+  let server = null
+  on('leaderboard', (data) => {
+    server = data
+    refresh()
+  })
   const refresh = () => {
     for (const { d, tex } of boards) {
       const me = S[d.key] ?? 0
-      const rows = RIVALS.map((name, i) => ({ name, v: d.base * rivalScale[i] * (1 - i * 0.05) }))
-      rows.push({ name: 'You', v: me, me: true })
-      rows.sort((a, b) => b.v - a.v)
-      const top = rows.slice(0, BOARDS.rows)
-      if (!top.some((r) => r.me)) top[BOARDS.rows - 1] = rows.find((r) => r.me)
+      let top
+      const list = server?.boards?.[d.key]
+      if (list?.length) {
+        const rank = server.ranks?.[d.key] ?? null
+        top = list.slice(0, BOARDS.rows).map((r, i) => ({ name: r.name, v: i + 1 === rank ? Math.max(r.value, me) : r.value, me: i + 1 === rank }))
+        if (!top.some((r) => r.me)) top[Math.min(top.length, BOARDS.rows - 1)] = { name: rank ? `You (#${rank})` : 'You', v: me, me: true }
+      } else {
+        const rows = RIVALS.map((name, i) => ({ name, v: d.base * rivalScale[i] * (1 - i * 0.05) }))
+        rows.push({ name: 'You', v: me, me: true })
+        rows.sort((a, b) => b.v - a.v)
+        top = rows.slice(0, BOARDS.rows)
+        if (!top.some((r) => r.me)) top[BOARDS.rows - 1] = rows.find((r) => r.me)
+      }
       const c = boardCanvas(d.title, top.map((r) => ({ name: r.name, value: d.fmt(r.v), me: r.me })))
       tex.image = c
       tex.needsUpdate = true

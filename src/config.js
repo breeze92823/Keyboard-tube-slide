@@ -7,6 +7,26 @@ export const GAME_TITLE = 'Tube Slide'
 // Forces the Bloxity SDK and avatar CDN to be treated as unavailable (see .env.example).
 export const DEV_MODE = import.meta.env.VITE_DEV_MODE === 'true'
 
+// --- Server (net.js; ../Keyboard-tube-slide-backend, Colyseus room "world") ----------------
+// Dev builds talk to a local server (override with VITE_SERVER_URL_DEV); production resolves the
+// endpoint through the Bloxity matchmaker. Without a server the game plays on the browser save.
+export const SERVER_URL = import.meta.env.DEV ? import.meta.env.VITE_SERVER_URL_DEV || 'ws://localhost:2567' : ''
+export const NET = {
+  saveEvery: 5, // s: progress is sent at most this often (and when the tab hides or closes)
+  retry: 2, // s before the first reconnect; doubles after each failed join...
+  retryMax: 30, // ...up to this
+  rejoin: 1, // s before joining again after the room closed
+  poseEvery: 0.1, // s between presence updates (only what changed is sent)
+  drawMax: 20, // other players drawn at once (nearest first)...
+  drawMaxTouch: 8, // ...and on phones / tablets
+  drawDistance: 220, // m from the camera
+  friendsMax: 10, // other players in the room counted for the Friend Boost
+  requestTimeout: 6, // s a daily claim waits for the server's answer
+  localSave: 'tube-slide.save.v1', // the browser save (guests / no server)
+  guestKey: 'tube-slide.guest',
+  devKey: 'tube-slide.dev',
+}
+
 // --- World (metres: +X east, +Z south, +Y up) -------------------------------
 export const GROUND_Y = 0
 // The ground (world.js): one convex slab of land in a sea. The shoreline sweeps from
@@ -324,10 +344,15 @@ export const ECON = {
   tapCooldown: 0.07, // s between counted taps
   bubbleTicks: 6, // a popped click bubble pays its xN times this many training ticks
   levelBonus: 0.02, // +2% slide gain per level
-  rebirthBonus: 0.5, // +50% slide gain per rebirth
-  // Slide needed for the next rebirth: base * growth^rebirths.
-  rebirthBase: 2500,
-  rebirthGrowth: 3.2,
+  rebirthBonus: 1, // each rebirth adds x1 to the slide multiplier (x1 -> x2 -> x3 ...)
+  rebirthWins: 0.25, // +25% Wins per rebirth
+  // Level needed for the next rebirth: rebirthLevel + rebirthLevelStep * rebirths. A rebirth
+  // resets level, xp and Slide (Wins are kept).
+  rebirthLevel: 15,
+  rebirthLevelStep: 10,
+  // "SKIP?": rebirth now without the level, for skipBase * skipGrowth^rebirths Wins.
+  rebirthSkipBase: 2000,
+  rebirthSkipGrowth: 2.6,
   // Level xp: need(level) = xpBase * level^xpPow.
   xpBase: 10,
   xpPow: 1.15,
@@ -387,7 +412,7 @@ export const SLIDE_SECTIONS = [
   { id: 'water', name: 'Water', sign: 'Splash Water', start: 0, key: '#2f7bff', liquid: '#4fc4ff', alpha: 0.38, bar: ['#2f8cff', '#7fd0ff'], landmark: 'ball' },
   { id: 'slime', name: 'Slime', sign: 'Toxic Slime', start: 140, key: '#5fe21c', liquid: '#8cff2e', alpha: 0.42, bar: ['#3fd21a', '#a6ff5a'], landmark: 'barrel' },
   { id: 'chocolate', name: 'Chocolate', sign: 'Chocolate', start: 330, key: '#b5713b', liquid: '#6e3a1a', alpha: 0.55, bar: ['#6e3a1a', '#b5713b'], landmark: 'bar' },
-  { id: 'milk', name: 'Milk', sign: 'Milk', start: 580, key: '#c6ccff', liquid: '#ffffff', alpha: 0.5, bar: ['#aab4ee', '#eef0ff'], landmark: 'carton' },
+  { id: 'milk', name: 'Milk', sign: 'Milk', start: 580, key: '#9aa6ff', liquid: '#fbf8ff', alpha: 0.3, bar: ['#aab4ee', '#eef0ff'], landmark: 'carton' },
   { id: 'honey', name: 'Honey', sign: 'Honey', start: 880, key: '#ffc61a', liquid: '#ffae00', alpha: 0.5, bar: ['#ffb000', '#ffe27a'], landmark: 'jar' },
   { id: 'soda', name: 'Soda', sign: 'Soda Pop', start: 1260, key: '#ff5fa0', liquid: '#ff8fc4', alpha: 0.42, bar: ['#ff3f8a', '#ff9ccc'], landmark: 'can' },
   { id: 'juice', name: 'Juice', sign: 'Orange Juice', start: 1720, key: '#ff951a', liquid: '#ffb63a', alpha: 0.45, bar: ['#ff7a00', '#ffc04a'], landmark: 'box' },
@@ -440,6 +465,9 @@ export const PETS = {
   phoenix: { name: 'Phoenix', mult: 12, look: { body: '#ff4a1f', ear: 'tuft', accent: '#ffd21c', wings: true, beak: true, glow: true } },
   rainbowCat: { name: 'Rainbow Cat', mult: 18, look: { body: 'rainbow', ear: 'point', accent: '#ffffff', glow: true } },
   angel: { name: 'Angel Cube', mult: 13, look: { body: '#ffffff', ear: 'none', accent: '#bfe8ff', wings: true, cube: true, glow: true } },
+  // Daily Reward exclusives (DAILY): never hatch from an egg.
+  frozenShark: { name: 'Frozen Shark', mult: 6, rarity: 4, exclusive: true, look: { body: '#9fe4ff', ear: 'none', accent: '#ffffff', fin: true, glow: true } },
+  fairy: { name: 'Fairy', mult: 15, rarity: 5, exclusive: true, look: { body: '#9b5cff', ear: 'point', accent: '#ff9ee8', wings: true, spikes: true, glow: true } },
 }
 export const RARITY = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic']
 export const RARITY_COLORS = ['#cfd6e4', '#5ee26b', '#3aa8ff', '#b05cff', '#ffc21c', '#ff4fd8']
@@ -453,19 +481,50 @@ export const EGGS = [
 ]
 // The "BEST IN GAME" pet on its own pedestal behind the eggs.
 export const BEST_PET = { pet: 'angel', price: 250000, stock: 999, sold: 56, rarity: 5 }
-export const PET_SLOTS = 3 // equipped at once (+1 with the shop's extra slot)
-export const PET_INVENTORY = 60
+export const PET_SLOTS = 3 // equipped at once (+1 with the shop's pass, + the slots bought below)
+export const PET_INVENTORY = 200
+// The Pets window's "+" button: each extra equip slot costs the next price (Wins).
+export const PET_SLOT_PRICES = [2500, 10000, 40000, 150000, 500000]
 
-// Trails: a ribbon behind the player, each adds a slide bonus.
+// Trails: a ribbon behind the player; the equipped one multiplies every Win (`wins`).
+// `price` in Wins; `daily` ones only come from the Daily Reward. Thumbnails: a black tube in a
+// swoosh of the trail's colours.
 export const TRAILS = [
-  { id: 'none', name: 'No Trail', price: 0, bonus: 0, colors: null },
-  { id: 'sky', name: 'Sky', price: 250, bonus: 0.05, colors: ['#7fd8ff', '#ffffff'] },
-  { id: 'lime', name: 'Lime', price: 900, bonus: 0.08, colors: ['#b8ff3a', '#2fe07a'] },
-  { id: 'fire', name: 'Fire', price: 3000, bonus: 0.12, colors: ['#ffe14a', '#ff3a1f'] },
-  { id: 'toxic', name: 'Toxic', price: 9000, bonus: 0.18, colors: ['#6aff3a', '#a63cff'] },
-  { id: 'ocean', name: 'Ocean', price: 25000, bonus: 0.25, colors: ['#1fe0ff', '#1f4cff'] },
-  { id: 'galaxy', name: 'Galaxy', price: 80000, bonus: 0.4, colors: ['#ff4fd8', '#3a1fff'] },
-  { id: 'rainbow', name: 'Rainbow', price: 220000, bonus: 0.6, colors: 'rainbow' },
+  { id: 'none', name: 'No Trail', rarity: 0, wins: 1, price: 0, colors: null },
+  { id: 'blueRaspberry', name: 'Blue Raspberry', rarity: 0, wins: 1.2, price: 750, colors: ['#3fd0ff', '#1f6bff'] },
+  { id: 'lime', name: 'Lime', rarity: 1, wins: 1.3, price: 3000, colors: ['#d4ff3a', '#2fe05a'] },
+  { id: 'bubblegum', name: 'Bubblegum', rarity: 2, wins: 1.4, price: 9000, colors: ['#ff8fd8', '#ff3fa8'] },
+  { id: 'cherry', name: 'Cherry', rarity: 2, wins: 1.6, price: 20000, colors: ['#ff5a6a', '#c8102e'] },
+  { id: 'peppermint', name: 'Peppermint', rarity: 3, wins: 2.5, price: 60000, colors: ['#ffffff', '#ff2a3a'] },
+  { id: 'mango', name: 'Mango', rarity: 3, wins: 2, price: 0, daily: true, colors: ['#ffe03a', '#ff7a1a'] },
+  { id: 'galaxy', name: 'Galaxy', rarity: 4, wins: 5, price: 250000, colors: ['#c64fff', '#3a1fff'] },
+  { id: 'rainbow', name: 'Rainbow', rarity: 5, wins: 10, price: 900000, colors: 'rainbow' },
+]
+
+// Crate Tubes (Inventory "Crate Tubes"): only from Tube Crates in the Shop. Each adds `best`% of
+// the best shop tube the player owns to every training gain. Model: buildTube kind 'critter'
+// (a ring with an animal head; `parts` picks ears / wings / fin ...).
+export const CRATE_TUBES = [
+  { id: 'lilyFrog', name: 'Lily Frog Float', best: 120, kind: 'critter', colors: ['#5fe05a', '#c8ff7a'], parts: { eyesTop: true } },
+  { id: 'bumbleBee', name: 'Bumble Bee Tube', best: 130, kind: 'critter', colors: ['#ffd21c', '#2a2420'], parts: { stripes: true, wings: true, antennae: true } },
+  { id: 'seaTurtle', name: 'Sea Turtle Float', best: 150, kind: 'critter', colors: ['#2fc28a', '#c89a4a'], parts: { shell: true } },
+  { id: 'panda', name: 'Panda Float', best: 175, kind: 'critter', colors: ['#ffffff', '#222222'], parts: { ears: 'round', patches: true } },
+  { id: 'crab', name: 'Crab Float', best: 200, kind: 'critter', colors: ['#ff4a3a', '#ffb0a0'], parts: { claws: true, eyesTop: true } },
+  { id: 'orca', name: 'Orca Float', best: 250, kind: 'critter', colors: ['#20242e', '#ffffff'], parts: { fin: true } },
+  { id: 'snowflake', name: 'Snowflake Float', best: 300, kind: 'critter', colors: ['#bfeeff', '#ffffff'], parts: { flakes: true }, glow: true },
+  { id: 'octopus', name: 'Octopus Float', best: 300, kind: 'critter', colors: ['#a04cff', '#ff8fe0'], parts: { tentacles: true } },
+  { id: 'frostPegasus', name: 'Frost Pegasus', best: 400, kind: 'critter', colors: ['#dff6ff', '#7fd8ff'], parts: { ears: 'point', wings: true, mane: true }, glow: true },
+  { id: 'pegasus', name: 'Pegasus Float', best: 400, kind: 'critter', colors: ['#ffffff', '#ffd84a'], parts: { ears: 'point', wings: true, mane: true } },
+  { id: 'phoenix', name: 'Phoenix Float', best: 500, kind: 'critter', colors: ['#ff5a1f', '#ffd21c'], parts: { wings: true, crest: true, beak: true }, glow: true },
+  { id: 'lavaDragon', name: 'Lava Dragon Float', best: 750, kind: 'critter', colors: ['#d42a00', '#ffb21c'], parts: { horns: true, wings: true }, glow: true },
+  { id: 'auroraDragon', name: 'Aurora Dragon', best: 800, kind: 'critter', colors: ['#2fffc8', '#a05cff'], parts: { horns: true, wings: true }, glow: true },
+  { id: 'galaxyDragon', name: 'Galaxy Dragon Float', best: 1000, kind: 'critter', colors: ['#5a2cff', '#ff4fd8'], parts: { horns: true, wings: true, stars: true }, glow: true },
+]
+// Tube Crates (Shop): Wins price and odds [crate tube id, weight].
+export const TUBE_CRATES = [
+  { id: 'beach', name: 'Beach Crate', price: 5000, color: '#3fb8ff', odds: [['lilyFrog', 40], ['bumbleBee', 30], ['seaTurtle', 20], ['panda', 8], ['crab', 2]] },
+  { id: 'ocean', name: 'Ocean Crate', price: 40000, color: '#1f5cff', odds: [['panda', 30], ['crab', 28], ['orca', 22], ['snowflake', 12], ['octopus', 8]] },
+  { id: 'mythic', name: 'Mythic Crate', price: 300000, color: '#c040ff', odds: [['frostPegasus', 30], ['pegasus', 30], ['phoenix', 22], ['lavaDragon', 10], ['auroraDragon', 6], ['galaxyDragon', 2]] },
 ]
 
 // Shop. Passes are permanent; packs give slide at once (the three HUD buttons).
@@ -493,25 +552,54 @@ export const PASS = {
   rewardCycle: ['wins', 'slide', 'wins', 'egg', 'slide'],
 }
 
-// Daily login rewards (calendar button): day n of the streak.
-export const DAILY = [
-  { type: 'wins', n: 50 },
-  { type: 'slide', n: 2000 },
-  { type: 'wins', n: 250 },
-  { type: 'egg', egg: 'uncommon' },
-  { type: 'slide', n: 20000 },
-  { type: 'wins', n: 1500 },
-  { type: 'egg', egg: 'rare' },
-]
+// Daily Reward (calendar button): a 7-day calendar on the server's clock (one more day unlocks
+// each new UTC day you play). Day 7 is the big card. Reward types: wins, rebirths, egg (a free
+// hatch), pet (an exclusive PETS id), slot (+1 pet equip slot), trail (an exclusive TRAILS id).
+// "CLAIM ALL" unlocks and claims every day left now, for skipPerDay Wins per locked day (at
+// least, it grows with progress: skipShare x the player's scaled Wins).
+export const DAILY = {
+  days: [
+    { type: 'egg', egg: 'common', title: 'Common Egg' },
+    { type: 'pet', pet: 'frozenShark', title: 'Frozen Shark Pet', tag: 'OP' },
+    { type: 'slot', n: 1, title: '+1 Pet Equip Slot' },
+    { type: 'trail', trail: 'mango', title: 'Mango Trail' },
+    { type: 'wins', n: 250, title: '+250 Wins' },
+    { type: 'rebirths', n: 3, title: '+3 Rebirths' },
+    { type: 'pet', pet: 'fairy', title: 'Fairy Pet', tag: '[EXCLUSIVE]', big: true },
+  ],
+  skipPerDay: 3000,
+  skipShare: 0.6,
+}
 
-// Gifts: claimable after this many minutes of play this session.
-export const GIFTS = [
-  { min: 1, type: 'wins', n: 25 },
-  { min: 3, type: 'slide', n: 1500 },
-  { min: 6, type: 'wins', n: 120 },
-  { min: 10, type: 'egg', egg: 'common' },
-  { min: 15, type: 'slide', n: 12000 },
-  { min: 25, type: 'wins', n: 800 },
+// Playtime Rewards (Gifts button): gift i opens after `min` minutes played this round (the clock
+// is saved, so it carries over between sessions); once all are claimed a new round starts.
+// `tag` is the ribbon, `big` the wide bottom cards (count = gift boxes drawn). "CLAIM ALL!"
+// skips the timers left for perMin Wins per minute (at least; grows with progress).
+export const GIFTS = {
+  list: [
+    { min: 1, reward: { type: 'wins', n: 40 } },
+    { min: 2, reward: { type: 'slide', n: 2000 } },
+    { min: 3, reward: { type: 'egg', egg: 'common' } },
+    { min: 4, reward: { type: 'wins', n: 120 } },
+    { min: 8, reward: { type: 'slide', n: 9000 } },
+    { min: 14, reward: { type: 'egg', egg: 'uncommon' } },
+    { min: 21, reward: { type: 'wins', n: 900 }, tag: 'OP!' },
+    { min: 31, reward: { type: 'egg', egg: 'rare' }, tag: 'ULTRA OP!' },
+    { min: 41, reward: { type: 'bundle', items: [{ type: 'wins', n: 3000 }, { type: 'slide', n: 60000 }] }, tag: 'MEGA OP!', big: 2 },
+    { min: 56, reward: { type: 'bundle', items: [{ type: 'egg', egg: 'rainbow' }, { type: 'wins', n: 6000 }, { type: 'slide', n: 150000 }] }, tag: 'SUPER OP!', big: 3 },
+  ],
+  perMin: 60,
+  skipShare: 0.08,
+}
+
+// Settings window switches (saved with the progress). FOV Shake = speed FOV + camera shake on
+// the slide; Pop Ups = floating "+N" texts and info toasts; Vibration = haptics on touch devices.
+export const GAME_SETTINGS = [
+  { key: 'music', name: 'Music' },
+  { key: 'sfx', name: 'Sound Effects' },
+  { key: 'fovShake', name: 'FOV Shake' },
+  { key: 'popups', name: 'Pop Ups' },
+  { key: 'vibration', name: 'Vibration' },
 ]
 
 // The "Reward" chest (top right): one free reward every `every` s, scaled to progress.
