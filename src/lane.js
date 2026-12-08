@@ -19,14 +19,14 @@ import {
   Vector3,
 } from 'three'
 import './slide.css'
-import { COARSE_POINTER, HUB, LANE, SLIDE_SECTIONS, SPAWN, SPAWN_FACING } from './config.js'
+import { BOOST, COARSE_POINTER, HUB, LANE, MILESTONES, WORLDS } from './config.js'
 import { legoBox, legoMat } from './lego.js'
 import { put } from './propkit.js'
 import { createEmitter } from './particles.js'
 import { player, resetPlayer } from './player.js'
 import { syncYawToPlayer } from './camera.js'
 import { inputState } from './input.js'
-import { S, addSlide, addWins, finishRun, gainPerTick, setting, winsMultiplier } from './state.js'
+import { S, addSlide, addWins, bestIn, finishRun, gainPerTick, grant, markReached, reachedIn, setting, unlockWorld, winsMultiplier } from './state.js'
 import { vibrate } from './feedback.js'
 import { burst3d, RAINBOW } from './fx3d.js'
 import { sfx, setSlideLoop } from './audio/index.js'
@@ -35,21 +35,24 @@ import { short, commas } from './format.js'
 import { floatText } from './interact.js'
 import { tubeThumb } from './thumbs.js'
 import { flash } from './juice.js'
-import { AMAX, FLOOR, LENGTH, PHI, START, frameAt, makeFrame, profile, sectionAt, sectionEnd, surfacePoint } from './slidePath.js'
+import { AMAX, FLOOR, PHI, makeFrame, pathFor, profile } from './slidePath.js'
 import { buildSlideWorld } from './slideWorld.js'
 
-// The Slide Zone. Walk into the slide's mouth in the north wall (or switch on
-// Autoslide) and the tube launches down a winding keyboard slide. How far it goes is
-// decided by Slide (training); the ride in between is the fun part:
+// One world's slide (buildLane(scene, worldIndex, hooks); World 1 is the Slide Zone out of the
+// hub's north wall). Walk into the slide's mouth (or switch on Autoslide) and the tube launches
+// down a winding keyboard slide. How far it goes is decided by Slide (training, the world's
+// `knots`); with enough Slide it reaches the end and flies through the portal into the next
+// world (hooks.onPortal). The ride in between is the fun part:
 //  - steer left/right (A/D, arrows, joystick); curves throw the tube up the outside
 //    wall, gravity pulls it back, lips bounce it off
 //  - every key under the tube sinks and springs back up with a clack
-//  - Slide rings to grab, kicker jumps through each section's arch (a beat of
-//    slow-mo), Wins paid at each arch, "NEW BEST" past your record
+//  - Slide rings to grab (worth more, and harder to line up, further down), boost pads
+//    that surge the tube and raise the run's Wins, kicker jumps through each section's
+//    arch (a beat of slow-mo), Wins paid at each arch, a reward the first time into each
+//    section and at every 250 m milestone, "NEW BEST" past your record, loop-the-loops
 //  - a chase camera that leans into curves, widens with speed and shakes on impacts,
 //    speed lines and spray, then a slow orbit while the result shows.
 const PITCH = LANE.keyPitch
-const ROWS = Math.floor(LENGTH / PITCH)
 const COLS = Math.floor((2 * (AMAX - 0.55)) / PITCH) | 1 // odd: one column on the centre line
 const CHUNK_ROWS = 40
 const KEY_DRAW = COARSE_POINTER ? LANE.keyDrawTouch : LANE.keyDraw
@@ -200,11 +203,41 @@ function waterJet(root, x, z, side) {
   return { x: x - side * 4, y: 1, z }
 }
 
-export function buildLane(scene) {
-  const world = buildSlideWorld(scene)
+// hooks: { home() -> { x, y, z, facing } where a finished run puts the player back,
+//          onPortal(worldIndex, { first }) after flying through the end portal }
+// The pop-ups, result card, speed lines and vignette: one set shared by every world's lane.
+let ui = null
+function sharedUi() {
+  if (ui) return ui
+  const pop = document.createElement('div')
+  pop.className = 'sb-pop'
+  document.body.append(pop)
+  const result = document.createElement('div')
+  result.className = 'run-result'
+  result.hidden = true
+  document.body.append(result)
+  const lines = document.createElement('canvas')
+  lines.className = 'speedlines'
+  document.body.append(lines)
+  const vignette = document.createElement('div')
+  vignette.className = 'speed-vignette'
+  document.body.append(vignette)
+  ui = { pop, result, lines, lctx: lines.getContext('2d'), vignette }
+  return ui
+}
+
+export function buildLane(scene, wi = 0, hooks = {}) {
+  const W = WORLDS[wi]
+  const P = pathFor(wi)
+  const { LENGTH, START, frameAt, surfacePoint, sectionAt, sectionEnd } = P
+  const SLIDE_SECTIONS = P.sections
+  const ROWS = Math.floor(LENGTH / PITCH)
+  const world = buildSlideWorld(scene, P)
   const root = new Group()
   scene.add(root)
-  const jets = [-1, 1].flatMap((side) => [waterJet(root, side * (HUB.laneHalf + 2.6), START.z - 12, side), waterJet(root, side * (HUB.laneHalf + 2.6), START.z - 40, side)])
+  const jets = wi === 0 ? [-1, 1].flatMap((side) => [waterJet(root, side * (HUB.laneHalf + 2.6), START.z - 12, side), waterJet(root, side * (HUB.laneHalf + 2.6), START.z - 40, side)]) : []
+  // The mouth's frame: a rider launches from where they walked in across it.
+  const f0 = frameAt(0, makeFrame())
 
   // --- Keys (built in chunks as they come into range) ------------------------------------
   const keyGeo = keycapGeometry()
@@ -276,11 +309,15 @@ export function buildLane(scene) {
   function showKeys(focus) {
     const lo = Math.floor(Math.max(0, focus - 30) / (CHUNK_ROWS * PITCH))
     const hi = Math.floor(Math.min(LENGTH, focus + KEY_DRAW) / (CHUNK_ROWS * PITCH))
-    for (let ci = 0; ci < chunks.length; ci++) {
-      const want = ci >= lo && ci <= hi
-      if (want && !chunks[ci]) buildChunk(ci)
-      if (chunks[ci]) chunks[ci].mesh.visible = want
+    // At most two new chunks a frame (nearest first), so top speed never stalls a frame.
+    let builds = 2
+    for (let ci = lo; ci <= hi && builds > 0; ci++) {
+      if (!chunks[ci]) {
+        buildChunk(ci)
+        builds--
+      }
     }
+    for (let ci = 0; ci < chunks.length; ci++) if (chunks[ci]) chunks[ci].mesh.visible = ci >= lo && ci <= hi
   }
   // Pressed keys: a spring per key toward 1 (under the tube) or 0, so they bounce back up.
   const pressed = new Map() // id -> { r, c, p, v, under }
@@ -322,23 +359,36 @@ export function buildLane(scene) {
   }
 
   // --- Slide rings ----------------------------------------------------------------------------
+  // Patterns get harder down the slide: straight lines near the top, zig-zags and wall rides
+  // (up the outside of curves) further down. Through a loop they run down its middle.
   const rings = []
   {
-    let seed = 1
+    let seed = 1 + wi * 1000
     const rnd = () => hash(seed++, 77)
-    for (let s = 44; s < LENGTH - 20; s += LANE.ringEvery * (0.8 + rnd() * 0.4)) {
+    const flat = W.flat ?? 40
+    for (let s = Math.min(44, flat); s < P.portalS - 30; s += LANE.ringEvery * (0.8 + rnd() * 0.4)) {
       if (SLIDE_SECTIONS.some((sec, i) => i > 0 && s > sec.start - 30 && s < sec.start + 50)) continue
       frameAt(s, f)
-      const kind = Math.abs(f.k) > 0.005 ? 3 : Math.floor(rnd() * 3)
-      const a0 = (rnd() - 0.5) * 7
+      const hard = s / LENGTH
+      const loop = P.inLoop(s + 8, 4)
+      let kind
+      if (loop) kind = 4
+      else if (Math.abs(f.k) > 0.005 && rnd() < 0.35 + hard * 0.6) kind = 3
+      else {
+        const x = rnd() * (1.8 + hard)
+        kind = x < 1 - hard * 0.6 ? 0 : x < 1.6 ? 1 : 2
+      }
+      const a0 = (rnd() - 0.5) * (4 + hard * 5)
       for (let k = 0; k < 5; k++) {
         let a = a0
-        if (kind === 1) a = -3.5 + k * 1.75
-        else if (kind === 2) a = Math.sin(k * 1.3 + a0) * 3.6
+        if (kind === 1) a = (rnd() < 0.5 ? -1 : 1) * (-3.5 + k * 1.75)
+        else if (kind === 2) a = Math.sin(k * (1.1 + hard) + a0) * (3 + hard * 2.5)
         else if (kind === 3) a = -Math.sign(f.k) * (FLOOR + 1.2 + k * 0.45) // up the outside wall
-        rings.push({ s: s + k * 3.2, a, taken: false, p: new Vector3(), n: new Vector3() })
+        else if (kind === 4) a = 0
+        rings.push({ s: s + k * (kind === 4 ? 6 : 3.2), a, taken: false, p: new Vector3(), n: new Vector3() })
       }
     }
+    rings.sort((a, b) => a.s - b.s)
   }
   const ringMesh = new InstancedMesh(new TorusGeometry(0.62, 0.24, 8, 18), ringMaterial(), rings.length)
   ringMesh.frustumCulled = false // spans the whole slide; rings out of range are scaled to nothing
@@ -382,6 +432,75 @@ export function buildLane(scene) {
   }
   resetRings()
   let ringLo = 0 // first ring not yet behind the rider
+
+  // --- Boost pads: glowing chevrons lying on the keys ------------------------------------------
+  // Near the top they sit in the middle; further down they move out, up the walls and round
+  // the outside of curves, so hitting them takes steering.
+  const pads = []
+  {
+    let seed = 7 + wi * 31
+    const rnd = () => hash(seed++, 313)
+    for (let s = (W.flat ?? 40) + 40; s < P.portalS - 40; s += BOOST.every * (0.75 + rnd() * 0.5)) {
+      if (SLIDE_SECTIONS.some((sec, i) => i > 0 && s > sec.start - 40 && s < sec.start + 40)) continue
+      if (P.inLoop(s, 15)) continue
+      frameAt(s, f)
+      const hard = s / LENGTH
+      let a = (rnd() - 0.5) * (2 + hard * 7)
+      if (Math.abs(f.k) > 0.005 && rnd() < hard) a = -Math.sign(f.k) * (FLOOR + 0.8 + rnd() * 1.6)
+      pads.push({ s, a: clamp(a, -LIMIT + 0.4, LIMIT - 0.4), used: false })
+    }
+  }
+  const padTex = (() => {
+    const c = document.createElement('canvas')
+    c.width = 64
+    c.height = 128
+    const g = c.getContext('2d')
+    g.clearRect(0, 0, 64, 128)
+    g.lineCap = 'round'
+    g.lineJoin = 'round'
+    for (let k = 0; k < 2; k++) {
+      const y = 22 + k * 64
+      g.strokeStyle = 'rgba(255,255,255,1)'
+      g.lineWidth = 16
+      g.beginPath()
+      g.moveTo(10, y + 30)
+      g.lineTo(32, y)
+      g.lineTo(54, y + 30)
+      g.stroke()
+    }
+    const t = new CanvasTexture(c)
+    t.colorSpace = SRGBColorSpace
+    t.wrapT = 1000 // RepeatWrapping
+    return t
+  })()
+  const padGeo = new BoxGeometry(1, 1, 1)
+  // Only the top face draws the chevrons; the rest is the glow colour.
+  const padMat = new MeshStandardMaterial({ color: '#ffd21c', map: padTex, emissive: '#ffb000', emissiveMap: padTex, emissiveIntensity: 1.6, transparent: true, roughness: 0.3 })
+  const padMesh = new InstancedMesh(padGeo, padMat, Math.max(1, pads.length))
+  padMesh.count = pads.length
+  {
+    const xx = new Vector3()
+    const yy = new Vector3()
+    const zz = new Vector3()
+    pads.forEach((pd, i) => {
+      frameAt(pd.s, f)
+      profile(pd.a, q)
+      const side = pd.a < 0 ? -1 : 1
+      const txl = q.phi === 0 ? 1 : Math.cos(q.phi)
+      const tyl = q.phi === 0 ? 0 : side * Math.sin(q.phi)
+      xx.set(f.r.x * txl + f.u.x * tyl, f.r.y * txl + f.u.y * tyl, f.r.z * txl + f.u.z * tyl)
+      yy.set(f.r.x * q.nx + f.u.x * q.ny, f.r.y * q.nx + f.u.y * q.ny, f.r.z * q.nx + f.u.z * q.ny)
+      zz.crossVectors(xx, yy).negate() // points down the slide
+      const pos = surfacePoint(pd.s, pd.a, LANE.keyHeight + 0.06, new Vector3(), f)
+      m4.set(xx.x * 2.4, yy.x * 0.1, zz.x * 3.4, pos.x, xx.y * 2.4, yy.y * 0.1, zz.y * 3.4, pos.y, xx.z * 2.4, yy.z * 0.1, zz.z * 3.4, pos.z, 0, 0, 0, 1)
+      padMesh.setMatrixAt(i, m4)
+    })
+  }
+  padMesh.instanceMatrix.needsUpdate = true
+  padMesh.computeBoundingSphere()
+  padMesh.frustumCulled = false
+  root.add(padMesh)
+  let padLo = 0
 
   // --- Trophies that burst out at a section arch ----------------------------------------------
   const goldMat = new MeshStandardMaterial({ color: '#ffc21c', metalness: 0.8, roughness: 0.25, emissive: '#7a4a00', emissiveIntensity: 0.4 })
@@ -440,7 +559,7 @@ export function buildLane(scene) {
   root.add(bestGate)
   let gateAt = -1
   function placeBest() {
-    const d = Math.round(S.bestDistance)
+    const d = Math.round(Math.min(bestIn(wi), P.maxRun - 1))
     if (d === gateAt) return
     gateAt = d
     bestGate.visible = d > 40
@@ -456,6 +575,10 @@ export function buildLane(scene) {
     g.fillStyle = '#ffffff'
     g.fillText(`BEST ${commas(d)}m`, 256, 34)
     bestTex.needsUpdate = true
+    if (P.inLoop(d, 12)) {
+      bestGate.visible = false
+      return
+    }
     const fr = frameAt(d, makeFrame())
     bestGate.position.set(fr.p.x, fr.p.y, fr.p.z)
     const tl = Math.hypot(fr.t.x, fr.t.z) || 1
@@ -468,7 +591,7 @@ export function buildLane(scene) {
   const hud = document.createElement('div')
   hud.className = 'slide-hud'
   hud.hidden = true
-  hud.innerHTML = `<div class="sb-bar">${SLIDE_SECTIONS.map((s) => `<div class="sb-cell" style="--a:${s.bar[0]};--b:${s.bar[1]}"><span class="ot">${s.name}</span></div>`).join('')}<div class="sb-best" title="Best"></div><div class="sb-rivals"></div><div class="sb-me"><img alt=""></div></div><div class="sb-dist ot">0m</div><div class="sb-wins ot">+0 Wins</div>`
+  hud.innerHTML = `<div class="sb-bar">${SLIDE_SECTIONS.map((s) => `<div class="sb-cell" style="--a:${s.bar[0]};--b:${s.bar[1]}"><span class="ot">${s.name}</span></div>`).join('')}<div class="sb-best" title="Best"></div><div class="sb-rivals"></div><div class="sb-me"><img alt=""></div></div><div class="sb-dist ot">0m</div><div class="sb-wins ot">+0 Wins</div><div class="sb-bonus ot" hidden></div>`
   document.body.append(hud)
   const barEl = hud.querySelector('.sb-bar')
   const cells = [...hud.querySelectorAll('.sb-cell')]
@@ -477,20 +600,8 @@ export function buildLane(scene) {
   const bestEl = hud.querySelector('.sb-best')
   const distEl = hud.querySelector('.sb-dist')
   const winsEl = hud.querySelector('.sb-wins')
-  const pop = document.createElement('div')
-  pop.className = 'sb-pop'
-  document.body.append(pop)
-  const result = document.createElement('div')
-  result.className = 'run-result'
-  result.hidden = true
-  document.body.append(result)
-  const lines = document.createElement('canvas')
-  lines.className = 'speedlines'
-  document.body.append(lines)
-  const lctx = lines.getContext('2d')
-  const vignette = document.createElement('div')
-  vignette.className = 'speed-vignette'
-  document.body.append(vignette)
+  const bonusEl = hud.querySelector('.sb-bonus')
+  const { pop, result, lines, lctx, vignette } = sharedUi()
   const barPos = (s) => {
     const i = sectionAt(s)
     const a = SLIDE_SECTIONS[i].start
@@ -562,13 +673,14 @@ export function buildLane(scene) {
   }
 
   // --- The run ----------------------------------------------------------------------------------
-  const run = { active: false, phase: 'ride', t: 0, T: 1, D: 0, s: 0, v: 0, vMax: 1, a: 0, va: 0, air: null, endT: 0, paid: 0, combo: 0, comboT: 0, row: -1, sprayT: 0, scale: 1, best: 0, passedBest: false, lastSec: 0 }
+  const run = { active: false, phase: 'ride', t: 0, T: 1, D: 0, s: 0, v: 0, vMax: 1, a: 0, va: 0, air: null, endT: 0, paid: 0, combo: 0, comboT: 0, row: -1, sprayT: 0, scale: 1, best: 0, passedBest: false, lastSec: 0, demo: false, portal: false, bonus: 0, boostT: 0, mile: 0, portalT: 0 }
   const speedTable = new Float32Array(257)
   const distTable = new Float32Array(257)
   let sinceRun = 99
-  const distanceFor = (slide) => Math.min(LENGTH - 40, LANE.base + LANE.k * Math.pow(Math.log(1 + slide), LANE.pow))
-  const winsFor = (d) => Math.max(1, Math.round(d * LANE.winsPerM * winsMultiplier()))
-  const ringValue = () => Math.max(1, Math.round(gainPerTick(1) * LANE.ringValue))
+  const winsFor = (d) => Math.max(1, Math.round(d * W.winsPerM * winsMultiplier() * (1 + run.bonus)))
+  // Rings are worth more in later worlds and further down each slide.
+  const ringValue = () => Math.max(1, Math.round(gainPerTick(1) * LANE.ringValue * (W.rings ?? 1) * (1 + 0.15 * sectionAt(run.s))))
+  const milestoneWins = (d) => Math.round(MILESTONES.k * Math.pow(d / 100, MILESTONES.pow) * (W.milestones ?? 1))
 
   // Speed over the run: a quick launch, a long cruise, a gentle stop exactly at D.
   function plan() {
@@ -577,7 +689,8 @@ export function buildLane(scene) {
     for (let k = 0; k <= n; k++) {
       const u = k / n
       const launch = 1 - Math.exp((-u * run.T) / LANE.launch)
-      speedTable[k] = launch * (1 - Math.pow(u, 1.8))
+      // A run that reaches the end keeps its speed into the portal; others glide to a stop.
+      speedTable[k] = launch * (run.portal ? 1 - 0.3 * u * u : 1 - Math.pow(u, 1.8))
       if (k > 0) acc += ((speedTable[k] + speedTable[k - 1]) / 2) * (run.T / n)
       distTable[k] = acc
     }
@@ -602,17 +715,28 @@ export function buildLane(scene) {
   const rp = new Vector3()
   const fr = makeFrame()
 
-  function start() {
+  // opts: { demo (the intro: pays nothing, no HUD), T (s), a (lane), onPortal(wi) }
+  function start(opts = {}) {
     if (run.active) return
     run.active = true
     run.phase = 'ride'
     run.t = 0
-    run.D = distanceFor(S.slide)
-    run.T = clamp(LANE.minTime + run.D * LANE.timePerM, LANE.minTime, LANE.maxTime)
+    run.demo = !!opts.demo
+    run.onPortal = opts.onPortal ?? null
+    run.bonus = 0
+    run.boostT = 0
+    run.portalT = 0
+    const want = P.distanceFor(S.slide)
+    run.portal = run.demo || want >= P.maxRun - 0.5
+    run.D = run.portal ? P.portalS + 6 : want
+    // Never stop inside a loop-the-loop: carry on out of it.
+    const loop = !run.portal && P.inLoop(run.D, 8)
+    if (loop) run.D = Math.min(P.maxRun, loop.s + loop.L + 24)
+    run.T = opts.T ?? clamp(LANE.minTime + run.D * LANE.timePerM, LANE.minTime, LANE.maxTime)
     plan()
     run.s = 0
     run.v = 0
-    run.a = clamp(player.position.x - START.x, -FLOOR, FLOOR)
+    run.a = opts.a ?? clamp((player.position.x - START.x) * f0.r.x + (player.position.z - START.z) * f0.r.z, -FLOOR, FLOOR)
     run.va = 0
     run.air = null
     run.lift = 0
@@ -620,17 +744,21 @@ export function buildLane(scene) {
     run.combo = 0
     run.row = -1
     run.scale = 1
-    run.best = S.bestDistance
+    run.best = bestIn(wi)
+    run.mile = Math.floor(run.best / MILESTONES.every)
     run.passedBest = false
     run.lastSec = 0
     run.frameS = 0
     run.wobble = 0
     resetRings()
     ringLo = 0
+    padLo = 0
+    for (const pd of pads) pd.used = false
+    bonusEl.hidden = true
     resetPlayer({ x: START.x + run.a, y: SIT, z: START.z }, Math.PI)
     syncYawToPlayer()
     player.driven = drive
-    hud.hidden = false
+    hud.hidden = run.demo
     result.hidden = true
     const thumb = tubeThumb(S.tube)
     if (thumb) meImg.src = thumb
@@ -647,8 +775,22 @@ export function buildLane(scene) {
 
   // Physics tick (60 Hz, from player.js) while riding.
   function drive(dt) {
+    if (run.phase === 'portal') {
+      // Through the portal: straight on at speed while the warp plays.
+      run.s += Math.max(run.v, 30) * dt
+      run.lift = 0
+      frameAt(run.s, fr)
+      surfacePoint(run.s, run.a, SIT, rp, fr)
+      player.position.x = rp.x
+      player.position.y = rp.y
+      player.position.z = rp.z
+      return
+    }
     if (run.phase !== 'ride') return
-    const dtr = dt * run.scale
+    // A boost pad surges the tube: its clock runs faster for a moment.
+    if (run.boostT > 0) run.boostT -= dt
+    const surge = 1 + (BOOST.surge - 1) * clamp(run.boostT / BOOST.time, 0, 1)
+    const dtr = dt * run.scale * surge
     run.t += dtr
     const u = run.t / run.T
     const prevS = run.s
@@ -665,6 +807,8 @@ export function buildLane(scene) {
       acc -= Math.sign(run.a) * LANE.gravity * Math.sin(q.phi)
       acc += clamp(-fr.k * run.v * run.v * LANE.centrifugal, -LANE.centrifugalMax, LANE.centrifugalMax)
     } else acc *= 0.6
+    // Round a loop the tube is pinned to the middle of the track.
+    if (P.inLoop(run.s)) acc += -run.a * 5 - run.va * 2
     run.va += acc * dtr
     run.a += run.va * dtr
     if (Math.abs(run.a) > LIMIT) {
@@ -689,9 +833,18 @@ export function buildLane(scene) {
         }
       }
     }
-    if (!run.passedBest && run.best > 30 && run.s >= run.best && run.D > run.best + 1) {
+    if (!run.passedBest && !run.demo && run.best > 30 && run.s >= run.best && run.D > run.best + 1) {
       run.passedBest = true
       events.push(['best'])
+    }
+    // Into a loop-the-loop.
+    for (const l of P.loops) if (prevS < l.s && run.s >= l.s) events.push(['loop'])
+    // First time past a milestone (not right on a section start: that has its own reward).
+    const mile = Math.floor(run.s / MILESTONES.every)
+    if (mile > run.mile) {
+      run.mile = mile
+      const d = mile * MILESTONES.every
+      if (!run.demo && d > run.best && !SLIDE_SECTIONS.some((sec) => Math.abs(sec.start - d) < 60)) events.push(['milestone', d])
     }
     let lift = 0
     if (run.air) {
@@ -719,7 +872,10 @@ export function buildLane(scene) {
     player.grounded = !run.air
     player.facing = Math.atan2(fr.t.x, fr.t.z)
 
-    if (u >= 1) {
+    if (run.portal && prevS < P.portalS && run.s >= P.portalS) {
+      run.phase = 'portal'
+      events.push(['portal'])
+    } else if (u >= 1) {
       run.s = run.D
       run.v = 0
       run.phase = 'end' // one finish, however many ticks run before the next frame
@@ -730,7 +886,7 @@ export function buildLane(scene) {
   function collect(r) {
     r.taken = true
     const n = ringValue()
-    addSlide(n)
+    if (!run.demo) addSlide(n)
     run.combo = run.comboT > 0 ? run.combo + 1 : 0
     run.comboT = 1.6
     ride.ring(run.combo)
@@ -756,13 +912,27 @@ export function buildLane(scene) {
     switch (e[0]) {
       case 'section': {
         const i = e[1]
-        const due = winsFor(SLIDE_SECTIONS[i].start) - run.paid
+        const sx = SLIDE_SECTIONS[i]
+        const due = run.demo ? 0 : winsFor(sx.start) - run.paid
+        // The first time into a section: its reward and a fanfare.
+        const first = !run.demo && i > reachedIn(wi)
+        let extra = ''
+        if (first) {
+          markReached(wi, i)
+          if (sx.reward) {
+            const got = grant(sx.reward)
+            extra = `<div class="pp-new">NEW AREA! ${got.text.join(' + ')}</div>`
+          } else extra = '<div class="pp-new">NEW AREA!</div>'
+          ride.newArea()
+          flash('gold')
+          burst3d(p.x, p.y + 3, p.z, { n: 140, colors: RAINBOW, speed: [6, 14], up: 9, life: [1, 1.8], size: [0.35, 0.7], kind: 'confetti', gravity: 7, drag: 1.1, dir: [fr.t.x * 16, 0, fr.t.z * 16] })
+        }
         if (due > 0) {
           run.paid += due
           addWins(due)
-          popText(`<div class="pp-sec" style="--a:${SLIDE_SECTIONS[i].bar[0]};--b:${SLIDE_SECTIONS[i].bar[1]}">${SLIDE_SECTIONS[i].sign}</div><div class="pp-main"><span class="pt-cup"></span>+${short(due)} Wins!</div>`, 'wins')
+          popText(`<div class="pp-sec" style="--a:${sx.bar[0]};--b:${sx.bar[1]}">${sx.sign}</div><div class="pp-main"><span class="pt-cup"></span>+${short(due)} Wins!</div>${extra}`, first ? 'wins new' : 'wins')
           floatText(p.x, p.y + 3, p.z, `+${short(due)}`, 'wins')
-        }
+        } else popText(`<div class="pp-sec" style="--a:${sx.bar[0]};--b:${sx.bar[1]}">${sx.sign}</div>${extra}`, 'wins')
         trophyBurst(p, fr)
         showSection(i)
         ride.section(i)
@@ -791,6 +961,45 @@ export function buildLane(scene) {
         cam.trauma = Math.max(cam.trauma, 0.12 + e[1] * 0.25)
         burst3d(p.x, p.y + 0.5, p.z, { n: 14, colors: [sec.liquid, '#ffffff'], speed: [2, 6], up: 3, life: [0.3, 0.7], size: [0.3, 0.6] })
         break
+      case 'boost':
+        ride.boost(1)
+        cam.kick = Math.max(cam.kick, 16)
+        cam.trauma = Math.max(cam.trauma, 0.3)
+        vibrate(25)
+        if (!run.demo) {
+          bonusEl.hidden = false
+          bonusEl.textContent = `x${(1 + run.bonus).toFixed(1)} Wins`
+          bonusEl.classList.remove('hit')
+          void bonusEl.offsetWidth
+          bonusEl.classList.add('hit')
+        }
+        floatText(p.x, p.y + 2.2, p.z, 'BOOST!', 'boost')
+        burst3d(p.x, p.y + 0.5, p.z, { n: 36, colors: ['#ffe14a', '#5fe8ff', '#ffffff'], speed: [4, 10], up: 3, life: [0.3, 0.7], size: [0.3, 0.6], kind: 'glow', dir: [-fr.t.x * 14, 0, -fr.t.z * 14] })
+        break
+      case 'loop':
+        ride.loopTheLoop()
+        cam.trauma = Math.max(cam.trauma, 0.2)
+        break
+      case 'milestone': {
+        const d = e[1]
+        const n = milestoneWins(d)
+        addWins(n)
+        const nth = d / MILESTONES.every
+        let egg = ''
+        if (nth % MILESTONES.eggEvery === 0) {
+          const kind = wi > 0 || d >= 3000 ? 'rainbow' : d >= 2000 ? 'rare' : d >= 1000 ? 'uncommon' : 'common'
+          const got = grant({ type: 'egg', egg: kind })
+          egg = ` + ${got.text[0]}`
+        }
+        ride.milestone()
+        popText(`<div class="pp-main pp-mile">${commas(d)}m! +${short(n)} Wins${egg}</div>`, 'mile')
+        floatText(p.x, p.y + 3, p.z, `${commas(d)}m`, 'wins')
+        burst3d(p.x, p.y + 2, p.z, { n: 40, colors: ['#ffe14a', '#ffffff', '#ffb21a'], speed: [4, 9], up: 5, life: [0.6, 1.1], size: [0.3, 0.55], kind: 'confetti', gravity: 7, dir: [fr.t.x * 12, 0, fr.t.z * 12] })
+        break
+      }
+      case 'portal':
+        throughPortal()
+        break
       case 'best':
         ride.best()
         popText('NEW BEST!', 'best')
@@ -808,14 +1017,17 @@ export function buildLane(scene) {
     run.endT = 0
     ride.stopRide()
     setSlideLoop(0, 0)
-    const total = winsFor(run.D)
+    const total = run.demo ? 0 : winsFor(run.D)
     const rest = Math.max(0, total - run.paid)
-    const best = run.D > S.bestDistance
-    finishRun(Math.round(run.D), rest)
+    const best = !run.demo && run.D > bestIn(wi)
+    if (!run.demo) finishRun(Math.round(run.D), rest, wi)
     sfx.finishRun(best)
     const p = player.position
     burst3d(p.x, p.y + 2, p.z, { n: 110, colors: RAINBOW, speed: [4, 11], up: 7, life: [0.9, 1.7], size: [0.3, 0.6], kind: 'confetti', gravity: 7, drag: 1.2 })
-    result.innerHTML = `<div class="rr-title">${best ? 'NEW BEST!' : 'NICE SLIDE!'}</div><div class="rr-dist">${commas(run.D)}m</div><div class="rr-wins">+${short(total)} Wins</div><div class="rr-sec">${SLIDE_SECTIONS[sectionAt(run.D)].name}</div>`
+    // What's next: the next section and how far off it is (motivation for the next run).
+    const ns = SLIDE_SECTIONS[sectionAt(run.D) + 1]
+    const next = ns ? `<div class="rr-next">Next: <b>${ns.name}</b> in ${commas(Math.max(1, Math.round(ns.start - run.D)))}m</div>` : `<div class="rr-next">Next: <b>the ${WORLDS[wi + 1] ? WORLDS[wi + 1].title : 'HOME'} portal</b> in ${commas(Math.max(1, Math.round(P.portalS - run.D)))}m</div>`
+    result.innerHTML = `<div class="rr-title">${best ? 'NEW BEST!' : 'NICE SLIDE!'}</div><div class="rr-dist">${commas(run.D)}m</div><div class="rr-wins">+${short(total)} Wins${run.bonus > 0 ? ` <span class="rr-bonus">x${(1 + run.bonus).toFixed(1)}</span>` : ''}</div><div class="rr-sec">${SLIDE_SECTIONS[sectionAt(run.D)].name}</div>${next}`
     pop.classList.remove('show') // the result card takes the centre
     result.hidden = false
     result.classList.remove('pop')
@@ -824,14 +1036,40 @@ export function buildLane(scene) {
     placeBest()
   }
 
-  function end() {
+  // Through the end portal: pay the run, open the next world (and its reward the first time),
+  // a white-out, then hooks.onPortal moves the player on.
+  function throughPortal() {
+    ride.stopRide()
+    setSlideLoop(0, 0)
+    ride.portalWarp()
+    flash('white')
+    cam.trauma = 0.6
+    cam.kick = 22
+    let first = false
+    if (!run.demo) {
+      const total = winsFor(P.maxRun)
+      finishRun(Math.round(P.maxRun), Math.max(0, total - run.paid), wi)
+      first = unlockWorld(wi + 2)
+      if (first && W.endReward) grant(W.endReward)
+      popText(`<div class="pp-main">+${short(total)} Wins!</div>${first ? `<div class="pp-new">${WORLDS[wi + 1] ? `${WORLDS[wi + 1].title} UNLOCKED!` : 'ALL WORLDS DONE!'}</div>` : ''}`, 'wins new')
+    }
+    const p = player.position
+    burst3d(p.x, p.y + 2, p.z, { n: 160, colors: RAINBOW, speed: [6, 16], up: 8, life: [1, 1.8], size: [0.35, 0.75], kind: 'confetti', gravity: 6, drag: 1.1, dir: [fr.t.x * 20, 0, fr.t.z * 20] })
+    run.portalFirst = first
+    run.portalT = 0
+  }
+
+  function end(goHome = true) {
     run.active = false
     player.driven = null
     hud.hidden = true
     result.hidden = true
-    resetPlayer({ x: SPAWN.x, y: SPAWN.y, z: HUB.minZ + 10 }, SPAWN_FACING)
-    syncYawToPlayer()
-    sfx.respawnFx()
+    if (goHome) {
+      const h = hooks.home ? hooks.home() : { x: 0, y: 0.2, z: HUB.minZ + 10, facing: Math.PI }
+      resetPlayer({ x: h.x, y: h.y, z: h.z }, h.facing)
+      syncYawToPlayer()
+      sfx.respawnFx()
+    }
     sinceRun = 0
     document.body.classList.remove('running')
     drawLines(0)
@@ -857,7 +1095,7 @@ export function buildLane(scene) {
       cam.lookRel = null
       cam.init = true
     }
-    if (run.phase === 'ride') {
+    if (run.phase === 'ride' || run.phase === 'portal') {
       // The camera rides with the tube: its offset from the rider (behind, above, toward
       // the centre line so wall rides stay framed) is smoothed, never its position, so
       // it can't fall behind at 300 m/s.
@@ -908,31 +1146,73 @@ export function buildLane(scene) {
       camera.updateProjectionMatrix()
     }
     // Screen-space speed.
-    const sk = run.phase === 'ride' ? smooth(0.25, 1, vk) : 0
+    const sk = run.phase === 'ride' || run.phase === 'portal' ? smooth(0.25, 1, vk) : 0
     drawLines(sk)
     vignette.style.opacity = (sk * 0.85).toFixed(3)
+  }
+
+  // Rings spinning round a point of the slide (intro previews).
+  function updateRingsAt(t, focus) {
+    for (let i = 0; i < rings.length; i++) {
+      const r = rings[i]
+      if (r.s < focus - 40 || r.s > focus + RING_RANGE) continue
+      ringMesh.setMatrixAt(i, ringMatrix(i, t))
+    }
+    ringMesh.instanceMatrix.needsUpdate = true
   }
 
   // --- Per frame ------------------------------------------------------------------------------
   let lastWins = -1
   const tmpV = new Vector3()
+  // Things that move whether or not anyone rides: the liquid, the arch bulbs, the portal.
+  const nextWorld = WORLDS[wi + 1]
+  function animate(dt, t) {
+    world.liquidMap.offset.y = (world.liquidMap.offset.y + dt * 0.9) % 1
+    for (const a of world.arches) a.bulbs.material.emissiveIntensity = 1.2 + Math.sin(t * 6) * 0.6
+    padTex.offset.y = (padTex.offset.y - dt * 1.6) % 1
+    padMat.emissiveIntensity = 1.3 + Math.sin(t * 9) * 0.5
+    const open = !nextWorld || S.worldsUnlocked >= wi + 2
+    world.portal.update(t, open, nextWorld ? (open ? 'OPEN!' : `REACH ${commas(P.maxRun)}m`) : 'BACK TO THE PARK')
+  }
+  // Standing in the mouth of the slide (every world's slide starts heading north, -Z).
+  const inMouth = (p) => p.z < START.z && p.z > START.z - 14 && Math.abs(p.x - START.x) < HUB.laneHalf && Math.abs(p.y - START.y) < 4
+
   return {
+    wi,
+    path: P,
+    world,
     jets,
     isRunning: () => run.active,
     run, // (dev: window.__game.lane.run)
     speed: () => (run.active ? run.v : 0),
     // Where the rider is on the slide (presence), null off a run.
-    track: () => (run.active ? { run: run.s, lane: run.a, lift: run.phase === 'ride' ? run.lift : 0 } : null),
+    track: () => (run.active ? { run: run.s, lane: run.a, lift: run.phase === 'ride' ? run.lift : 0, world: wi } : null),
     showRivals,
     start,
+    stop: () => run.active && end(false),
+    setVisible(v) {
+      world.root.visible = v
+      root.visible = v
+    },
+    // Keys and motion round a point of the slide, for the intro's fly-bys of other worlds.
+    preview(dt, t, focus) {
+      frameId++
+      animate(dt, t)
+      showKeys(focus)
+      updateKeys(dt)
+      updateRingsAt(t, focus)
+    },
+    // Presses the keys under a rider that isn't the player (the intro's riders).
+    pressUnder(s, a) {
+      pressAt(s, a, 0.9, 1.25)
+    },
     attach(group, camera) {
       playerGroup = group
       cam.camera = camera
     },
     update(dt, t, canAuto) {
       frameId++
-      world.liquidMap.offset.y = (world.liquidMap.offset.y + dt * 0.9) % 1
-      for (const a of world.arches) a.bulbs.material.emissiveIntensity = 1.2 + Math.sin(t * 6) * 0.6
+      animate(dt, t)
       updateTrophies(dt)
       if (!run.active) {
         showKeys(0)
@@ -940,7 +1220,7 @@ export function buildLane(scene) {
         sinceRun += dt
         cam.init = false
         const p = player.position
-        if (p.z < START.z && Math.abs(p.x - START.x) < HUB.laneHalf) start()
+        if (inMouth(p)) start()
         else if (S.autoslide && canAuto && sinceRun > LANE.autoDelay) start()
         return
       }
@@ -968,6 +1248,17 @@ export function buildLane(scene) {
           const r = rings[i]
           if (!r.taken && r.s > fromS - 1.4 && Math.abs(r.a - run.a) < 1.7 && lift < 2.2) collect(r)
         }
+        // Boost pads, swept the same way.
+        for (let i = padLo; i < pads.length && pads[i].s < run.s + 1.6; i++) {
+          const pd = pads[i]
+          if (!pd.used && pd.s > fromS - 1.6 && Math.abs(pd.a - run.a) < 1.7 && lift < 1.2) {
+            pd.used = true
+            run.boostT = BOOST.time
+            if (!run.demo) run.bonus = Math.min(BOOST.maxBonus, run.bonus + BOOST.wins)
+            events.push(['boost'])
+          }
+        }
+        while (padLo < pads.length && pads[padLo].s < run.s - 2) padLo++
         run.frameS = run.s
         while (ringLo < rings.length && rings[ringLo].s < run.s - 0.6) {
           // Missed (or behind): gone, with a puff, so the chase camera never flies through it.
@@ -991,7 +1282,7 @@ export function buildLane(scene) {
         }
 
         // HUD.
-        const shown = Math.min(run.s, run.D)
+        const shown = Math.min(run.s, run.portal ? P.maxRun : run.D)
         distEl.textContent = `${commas(shown)}m`
         const w = winsFor(Math.max(1, shown))
         if (w !== lastWins) {
@@ -1008,6 +1299,18 @@ export function buildLane(scene) {
         const thick = sec.id === 'honey' || sec.id === 'chocolate' || sec.id === 'slime' ? 0.45 : 0
         setSlideLoop(run.air ? 0.15 : Math.min(1, 0.35 + run.v / 50), Math.max(0.12, sk * (1 - thick)))
         ride.setRide(sk, !run.air)
+      } else if (run.phase === 'portal') {
+        // The white-out plays, then the worlds module carries the player on.
+        run.portalT += dt
+        if (run.portalT > 0.95) {
+          const cb = run.onPortal ?? hooks.onPortal
+          const first = run.portalFirst
+          end(!cb)
+          drawLines(0)
+          vignette.style.opacity = 0
+          cb?.(wi, { first, demo: run.demo })
+          return
+        }
       } else {
         run.endT += dt
         if (run.endT > LANE.restart) end()

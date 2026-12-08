@@ -281,3 +281,74 @@ body.running .hud-pass {
     -webkit-text-stroke-width: 2px;
   }
 }
+
+/* --- Worlds update: boosts, first-reach rewards, milestones, what's next ------------------ */
+.sb-bonus {
+  margin-top: 4px;
+  font-size: clamp(14px, 3vmin, 28px);
+  color: #5fe8ff;
+  -webkit-text-stroke: 5px #06244a;
+  paint-order: stroke fill;
+}
+.sb-bonus[hidden] {
+  display: none;
+}
+.sb-bonus.hit {
+  animation: sb-bonus 0.45s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+@keyframes sb-bonus {
+  0% {
+    transform: scale(1.8);
+    color: #ffe14a;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.sb-pop .pp-new {
+  margin-top: 0.12em;
+  font-size: 0.42em;
+  color: #ffffff;
+  -webkit-text-stroke: 6px #2a0a66;
+  paint-order: stroke fill;
+  padding: 0.12em 0.7em 0.18em;
+  border-radius: 0.6em;
+  background: linear-gradient(90deg, #ff4fd8, #7a3cff, #29b6ff);
+  border: 3px solid #15131c;
+  white-space: normal;
+  max-width: 86vw;
+  text-align: center;
+}
+.sb-pop.new.show {
+  animation-duration: 2.6s;
+}
+.sb-pop .pp-mile {
+  font-size: 0.5em;
+  color: #ffe14a;
+}
+.sb-pop.mile.show {
+  animation-duration: 1.7s;
+}
+.ix-float.boost {
+  color: #5fe8ff;
+  font-size: clamp(22px, 4.6vmin, 44px);
+  -webkit-text-stroke-color: #06244a;
+}
+.rr-next {
+  margin-top: 0.4em;
+  font-size: clamp(14px, 3vmin, 26px);
+  color: #ffffff;
+  -webkit-text-stroke: 4px #15131c;
+  paint-order: stroke fill;
+}
+.rr-next b {
+  color: #ffe14a;
+}
+.rr-bonus {
+  color: #5fe8ff;
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .sb-pop {
+    font-size: clamp(26px, 8vmin, 60px);
+  }
+}

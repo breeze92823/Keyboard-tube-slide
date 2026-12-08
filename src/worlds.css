@@ -1,0 +1,249 @@
+/* worlds.js: the warp veil, world title cards, the world picker, the HUD Worlds button and the
+   "next goal" tracker. Sized like the HUD (--u = one design pixel of a 1920x990 screen). */
+.warp-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, #ffffff 0 18%, #e0b8ff 38%, #7a3cff 70%, #2a0a66 100%);
+}
+.warp-veil.in {
+  animation: warp-in 0.42s ease-in forwards;
+}
+.warp-veil.out {
+  animation: warp-out 0.7s ease-out forwards;
+}
+@keyframes warp-in {
+  from {
+    opacity: 0;
+    transform: scale(1.6) rotate(-20deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+@keyframes warp-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.4) rotate(30deg);
+  }
+}
+
+/* The world's name across the top of the screen, the reference's big chunky title. */
+.world-card {
+  position: fixed;
+  left: 50%;
+  top: 14%;
+  z-index: 45;
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+  font-family: 'Fredoka', system-ui, sans-serif;
+  font-weight: 700;
+  line-height: 0.95;
+  white-space: nowrap;
+}
+.world-card[hidden] {
+  display: none;
+}
+.world-card .wc-world {
+  font-size: clamp(22px, 6vmin, 64px);
+  color: #fff;
+  -webkit-text-stroke: 8px #15131c;
+  paint-order: stroke fill;
+}
+.world-card .wc-name {
+  font-size: clamp(36px, 11vmin, 120px);
+  -webkit-text-stroke: 12px #15131c;
+  paint-order: stroke fill;
+  color: #fff;
+}
+.world-card .wc-name.wc-frost {
+  color: #bfeeff;
+  text-shadow: 0 0.06em 0 #2f8cff;
+}
+.world-card .wc-name.wc-desert {
+  color: #ffd27a;
+  text-shadow: 0 0.06em 0 #ff7a1a;
+}
+.world-card .wc-sub {
+  margin-top: 0.2em;
+  font-size: clamp(20px, 5vmin, 52px);
+  color: #5dff6a;
+  -webkit-text-stroke: 7px #0a3a12;
+  paint-order: stroke fill;
+}
+.world-card.show {
+  animation: wc-show 3.2s cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+}
+@keyframes wc-show {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.3);
+  }
+  12% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.1);
+  }
+  22% {
+    transform: translateX(-50%) scale(1);
+  }
+  82% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-30%) scale(0.9);
+  }
+}
+
+/* The world picker window. */
+.w-worlds {
+  --uiw-w: 1000;
+  --uiw-h: 560;
+}
+.wl-grid {
+  overflow-y: auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: clamp(8px, 1.6vmin, 18px);
+  padding: clamp(6px, 1vmin, 12px);
+}
+.wl-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: clamp(10px, 1.8vmin, 18px);
+  border-radius: 16px;
+  border: 4px solid #15131c;
+  color: #fff;
+  font-family: 'Fredoka', system-ui, sans-serif;
+  font-weight: 700;
+  background: linear-gradient(160deg, #5fe06a, #1fa84a);
+  box-shadow: inset 0 -6px 0 rgba(0, 0, 0, 0.2);
+}
+.wl-card.wl-frost {
+  background: linear-gradient(160deg, #9fe8ff, #2f8cff);
+}
+.wl-card.wl-desert {
+  background: linear-gradient(160deg, #ffd27a, #ff7a1a);
+}
+.wl-card.locked {
+  filter: grayscale(0.75) brightness(0.8);
+}
+.wl-card.here {
+  outline: 4px solid #ffe14a;
+  outline-offset: 2px;
+}
+.wl-num {
+  font-size: clamp(14px, 2.6vmin, 22px);
+}
+.wl-name {
+  font-size: clamp(22px, 4.2vmin, 38px);
+  line-height: 1;
+}
+.wl-info,
+.wl-perks {
+  font-size: clamp(12px, 2vmin, 17px);
+  -webkit-text-stroke: 3px #15131c;
+  paint-order: stroke fill;
+  min-height: 2.4em;
+}
+.wl-perks {
+  min-height: 0;
+  color: #ffe14a;
+}
+.wl-bar {
+  height: 14px;
+  border-radius: 8px;
+  border: 3px solid #15131c;
+  background: rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+.wl-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ffe14a, #ff9a1f);
+}
+.wl-card .uiw-btn {
+  min-height: 44px;
+  margin-top: 4px;
+}
+
+/* HUD: the Worlds button under Autoslide, the goal tracker over the Slide counter. */
+.hud-worlds {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  min-height: 40px;
+  height: calc(64 * var(--u));
+  padding: 0 calc(18 * var(--u)) 0 calc(10 * var(--u));
+  border: max(2px, calc(5 * var(--u))) solid var(--ink) !important;
+  border-radius: calc(14 * var(--u));
+  background: linear-gradient(#b07aff, #6a2cff) !important;
+  font-size: max(15px, calc(36 * var(--u)));
+  --ow: 4;
+  box-shadow: inset 0 calc(-6 * var(--u)) 0 rgba(40, 0, 120, 0.35);
+}
+.hud-worlds svg {
+  width: max(26px, calc(48 * var(--u)));
+  height: max(26px, calc(48 * var(--u)));
+}
+.hud-goal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(10 * var(--u));
+  margin-bottom: calc(6 * var(--u));
+  padding: calc(6 * var(--u)) calc(16 * var(--u));
+  border-radius: calc(16 * var(--u));
+  background: rgba(10, 20, 60, 0.55);
+  font-size: max(11px, calc(28 * var(--u)));
+  --ow: 3;
+  white-space: nowrap;
+  max-width: 96vw;
+}
+.hud-goal b {
+  color: #ffe14a;
+}
+.hud-goal .g-bar {
+  position: relative;
+  width: calc(170 * var(--u));
+  min-width: 60px;
+  height: max(8px, calc(16 * var(--u)));
+  border-radius: 99px;
+  border: 2px solid #15131c;
+  background: rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+.hud-goal .g-bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #5dff6a, #ffe14a);
+  transition: width 0.4s;
+}
+.hud-goal .g-need {
+  color: #7fe0ff;
+}
+@media (orientation: portrait) and (max-width: 700px) {
+  .hud-goal {
+    font-size: 11px;
+    gap: 6px;
+  }
+  .hud-goal .g-need {
+    display: none;
+  }
+}
+body.running .hud-goal,
+body.intro-on .hud-worlds {
+  display: none;
+}

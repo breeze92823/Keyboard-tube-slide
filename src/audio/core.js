@@ -23,6 +23,7 @@ export const A = {
   amb: null,
   engine: null,
   music: null,
+  musicDuck: null, // under the music level: dips while a big stinger plays (duckMusic)
   fx: null,
   noise: {}, // white / pink / brown mono buffers, pinkStereo for beds
   voices: 0, // one-shot voices sounding now (see voice())
@@ -194,7 +195,8 @@ function buildGraph() {
   }
   // Effects (everything but the music) go through one level the settings drive.
   A.fx = bus(fxLevel * fxLevel)
-  A.music = bus(AUDIO.buses.music * musicLevel * musicLevel)
+  A.musicDuck = bus(1)
+  A.music = bus(AUDIO.buses.music * musicLevel * musicLevel, A.musicDuck)
   A.ui = bus(AUDIO.buses.ui, A.fx)
   A.sfx = bus(AUDIO.buses.sfx, A.fx)
   A.world = bus(ducked ? AUDIO.duck : 1, A.fx)
@@ -251,6 +253,28 @@ export function setDucked(on) {
   if (on === ducked) return
   ducked = on
   if (A.world) A.world.gain.setTargetAtTime(on ? AUDIO.duck : 1, A.ctx.currentTime, 0.12)
+}
+
+// Big moments (fanfares, portal warps, title hits): one at a time. A stinger that lands within
+// `gap` s of the last one is dropped instead of piling on (two fanfares at once just sound
+// broken, and push the limiter into pumping). force = play anyway, and claim the slot.
+let lastStinger = -1e9
+export function stinger(gap = 0.45, force = false) {
+  if (!ready()) return false
+  const t = A.ctx.currentTime
+  if (!force && t - lastStinger < gap) return false
+  lastStinger = t
+  return true
+}
+// The music steps back while a stinger plays, then eases in again.
+export function duckMusic(depth = 0.45, hold = 0.9) {
+  if (!A.musicDuck) return
+  const g = A.musicDuck.gain
+  const t = A.ctx.currentTime
+  g.cancelScheduledValues(t)
+  g.setValueAtTime(g.value, t)
+  g.setTargetAtTime(1 - depth, t, 0.05)
+  g.setTargetAtTime(1, t + hold, 0.4)
 }
 
 // One-shot voice budget: a burst of rewards on a weak phone skips the extras

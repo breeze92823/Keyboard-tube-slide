@@ -38,6 +38,19 @@ export function setMusicIntensity(v) {
   targetIntensity = v
 }
 
+// Each world gives the song its own key, tempo and colour: World 2 brighter and quicker with
+// icy bells on top, World 3 lower with hand drums. Changes land on the next bar.
+const FLAVOURS = [
+  { transpose: 0, tempo: 1, bells: false, drums: false },
+  { transpose: 2, tempo: 1.07, bells: true, drums: false },
+  { transpose: -3, tempo: 1.1, bells: false, drums: true },
+]
+let flavour = FLAVOURS[0]
+let wantFlavour = FLAVOURS[0]
+export function setMusicWorld(i) {
+  wantFlavour = FLAVOURS[i] ?? FLAVOURS[0]
+}
+
 function out() {
   if (mixBus) return mixBus
   const ctx = A.ctx
@@ -168,8 +181,10 @@ function pad(t, notes, dur) {
 function play(s, t, sixteenth) {
   const bar = Math.floor(s / 16)
   const pos = s % 16
+  if (pos === 0) flavour = wantFlavour
   const section = FORM[Math.floor(bar / 4) % FORM.length]
-  const chord = SECTIONS[section][bar % 4]
+  const raw = SECTIONS[section][bar % 4]
+  const chord = [raw[0] + flavour.transpose, raw[1]]
   const notes = triad(chord)
   const k = intensity
   const first = bar % 32 === 0 && pos === 0
@@ -202,15 +217,27 @@ function play(s, t, sixteenth) {
     if ((bar % 4 === 3) && at > 8) continue // breathe at the end of the phrase
     marimba(t, chord[0] + off - 12 + lift, 0.085, len * sixteenth * 1.6)
   }
+  // World colours: icy bells answering the melody, hand drums under the groove.
+  if (flavour.bells && (pos === 6 || pos === 14) && bar % 2 === 0) for (const n of notes) osc('sine', MIDI(n + 24), t, 0.9, 0.018, 0.002)
+  if (flavour.drums) {
+    if (pos === 7 || pos === 15) osc('sine', 180, t, 0.12, 0.12, 0.002)
+    if (pos === 3 || pos === 11) noise(t, 0.05, 0.08, 'bandpass', 900, 2)
+  }
   // Sparkle on the downbeat of every eighth bar.
   if (first || (bar % 8 === 0 && pos === 0)) for (let i = 0; i < 4; i++) steel(t + i * sixteenth * 0.5, notes[i % 3] + 24, 0.025, 0.3)
 }
 
 function schedule() {
   if (!A.ctx || A.ctx.state !== 'running') return
-  const sixteenth = 60 / AUDIO.music.bpm / 4
+  const sixteenth = 60 / (AUDIO.music.bpm * flavour.tempo) / 4
   const ctx = A.ctx
-  if (nextTime < ctx.currentTime) nextTime = ctx.currentTime + 0.05
+  if (nextTime < ctx.currentTime) {
+    // The page stalled past the queue: skip the notes that are already late (playing them now
+    // would bunch them into a smear) and stay on the beat grid.
+    const missed = Math.ceil((ctx.currentTime + 0.05 - nextTime) / sixteenth)
+    step += missed
+    nextTime += missed * sixteenth
+  }
   intensity += (targetIntensity - intensity) * 0.05
   if (filter) filter.frequency.setTargetAtTime(3200 + intensity * 6000, ctx.currentTime, 0.3)
   while (nextTime < ctx.currentTime + AUDIO.music.lookahead) {

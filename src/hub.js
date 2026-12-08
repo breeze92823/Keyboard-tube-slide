@@ -31,6 +31,7 @@ import { makeClouds } from './world.js'
 import { createEmitter } from './particles.js'
 import { clock, short } from './format.js'
 import { S, on } from './state.js'
+import { register } from './interact.js'
 
 // The hub: a walled toy-brick park. The floor is one merged mesh of studded 4 m
 // plates (grass checker, raised lavender paths, a sand plaza for the eggs), brick
@@ -433,6 +434,11 @@ function buildPond(root) {
 }
 
 // --- World portal -----------------------------------------------------------------------------
+// Walk up and press E (or tap the prompt): the world picker (worlds.js sets the action).
+let portalAction = null
+export function setHubPortalAction(fn) {
+  portalAction = fn
+}
 function buildPortal(root) {
   const { x, z } = AREAS.portal
   const g = new Group()
@@ -467,8 +473,17 @@ function buildPortal(root) {
   root.add(g)
   solidBox(0.8, 5, 1.2, x - 4.4, 5, z)
   solidBox(0.8, 5, 1.2, x + 4.4, 5, z)
-  solidBox(3.6, 5, 0.3, x, 5, z) // the portal itself is closed until World 1 opens
-  const title = label('WORLD 1', 2.6, { color: '#d58cff', outline: '#2a0a66', outlineWidth: 16 })
+  solidBox(3.6, 5, 0.3, x, 5, z) // you travel with the prompt, not by walking through
+  register({
+    x,
+    z: z + 2.4,
+    radius: 5,
+    title: () => (S.worldsUnlocked > 1 ? 'Travel to another World' : 'Worlds'),
+    sub: () => (S.worldsUnlocked > 1 ? `${S.worldsUnlocked} worlds open` : 'Reach the portal at the end of the Slide Zone'),
+    tone: () => (S.worldsUnlocked > 1 ? 'buy' : 'locked'),
+    action: () => portalAction?.(),
+  })
+  const title = label('WORLDS', 2.6, { color: '#d58cff', outline: '#2a0a66', outlineWidth: 16 })
   title.position.set(x, 16.4, z)
   root.add(title)
   const state = dynLabel(1.4, { colors: ['#ff3b3b', '#ffffff'], outline: '#2a0a66' })
@@ -489,7 +504,7 @@ function buildPortal(root) {
   })
   return (t) => {
     swirl.uniforms.uTime.value = t
-    state.set(S.slide >= ECON.worldUnlock ? 'UNLOCKED\nCOMING SOON' : `LOCKED\nSLIDE WITH ${short(ECON.worldUnlock)}`)
+    state.set(S.worldsUnlocked > 1 ? `${S.worldsUnlocked} WORLDS OPEN\nTRAVEL HERE` : 'WORLD 2 LOCKED\nREACH THE END OF\nTHE SLIDE ZONE')
   }
 }
 

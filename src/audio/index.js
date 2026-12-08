@@ -7,9 +7,9 @@
 import { A, installAudio as installCore, isMuted, onStart, setAdMuted, setDucked, setFxLevel, setMusicLevel, setMuted, setVolume, toggleMuted } from './core.js'
 import * as sfx from './sfx.js'
 import { buildAmbience, setSlideLoop, updateAmbience } from './ambience.js'
-import { setMusicIntensity, startMusic } from './music.js'
+import { setMusicIntensity, setMusicWorld, startMusic } from './music.js'
 
-export { sfx, setAdMuted, setVolume, setMuted, isMuted, toggleMuted, setFxLevel, setMusicLevel, setSlideLoop, setMusicIntensity }
+export { sfx, setAdMuted, setVolume, setMuted, isMuted, toggleMuted, setFxLevel, setMusicLevel, setSlideLoop, setMusicIntensity, setMusicWorld }
 
 function onPress(e) {
   if (e.button > 0) return
@@ -64,7 +64,7 @@ export function updateAudio(dt, st) {
   prev.vy = p.vy
   prev.init = true
   setDucked(st.windowOpen)
-  setMusicIntensity(st.running ? 1 : 0)
+  setMusicIntensity(st.cinematic ?? (st.running ? 1 : 0))
   const e = st.camera.matrixWorld.elements
   const rl = Math.hypot(e[0], e[2]) || 1
   updateAmbience(dt, {

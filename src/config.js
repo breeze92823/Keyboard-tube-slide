@@ -362,7 +362,7 @@ export const ECON = {
   // Level needed for the next rebirth: rebirthLevel + rebirthLevelStep * rebirths. A rebirth
   // resets level, xp and Slide (Wins are kept).
   rebirthLevel: 15,
-  rebirthLevelStep: 10,
+  rebirthLevelStep: 6,
   // "SKIP?": rebirth now without the level, for skipBase * skipGrowth^rebirths Wins.
   rebirthSkipBase: 2000,
   rebirthSkipGrowth: 2.6,
@@ -372,14 +372,12 @@ export const ECON = {
   xpPerTick: 1,
   xpPerRun: 8,
   friendBoost: 0.1, // per friend in the server (none offline)
-  worldUnlock: 100e6, // slide needed to open World 1
 }
 
 // The Slide Zone (lane.js, slidePath.js): a long keyboard slide winding downhill out of
 // the hub's north wall. Distance is decided at launch from Slide; the ride itself has
 // real lateral physics (steer, ride up the walls in curves, bounce off the lips).
 export const LANE = {
-  length: 4200, // m of slide geometry
   // Cross-section: a flat floor with quarter-pipe walls (arc length a across it).
   floorHalf: 5.2, // m half-width of the flat floor
   wallRadius: 3.6, // m radius of the curved walls
@@ -391,15 +389,10 @@ export const LANE = {
   keyPress: 0.3, // m a key sinks under the tube
   keyDraw: 360, // m ahead that 3D keys are drawn (the floor texture shows beyond)
   keyDrawTouch: 220,
-  // distance (m) = base + k * ln(1 + slide)^pow
-  base: 30,
-  k: 24,
-  pow: 1.6,
   minTime: 3.5, // s
   maxTime: 20,
   timePerM: 1 / 100, // s of extra ride per metre
   launch: 0.45, // s to reach cruising speed
-  winsPerM: 1 / 18, // wins per metre (before multipliers)
   // Lateral physics (m/s^2 unless noted).
   steer: 34, // steering push
   gravity: 22, // pulls the tube back down the walls
@@ -419,19 +412,121 @@ export const LANE = {
   autoDelay: 1.2, // s in the hub before Autoslide launches again
 }
 
-// The slide's sections, in order (top bar, arches, key/liquid colours, landmarks).
-// start: m from the top. Kinds of landmark: models in lane.js.
-export const SLIDE_SECTIONS = [
-  { id: 'water', name: 'Water', sign: 'Splash Water', start: 0, key: '#2f7bff', liquid: '#4fc4ff', alpha: 0.38, bar: ['#2f8cff', '#7fd0ff'], landmark: 'ball' },
-  { id: 'slime', name: 'Slime', sign: 'Toxic Slime', start: 140, key: '#5fe21c', liquid: '#8cff2e', alpha: 0.42, bar: ['#3fd21a', '#a6ff5a'], landmark: 'barrel' },
-  { id: 'chocolate', name: 'Chocolate', sign: 'Chocolate', start: 330, key: '#b5713b', liquid: '#6e3a1a', alpha: 0.55, bar: ['#6e3a1a', '#b5713b'], landmark: 'bar' },
-  { id: 'milk', name: 'Milk', sign: 'Milk', start: 580, key: '#9aa6ff', liquid: '#fbf8ff', alpha: 0.3, bar: ['#aab4ee', '#eef0ff'], landmark: 'carton' },
-  { id: 'honey', name: 'Honey', sign: 'Honey', start: 880, key: '#ffc61a', liquid: '#ffae00', alpha: 0.5, bar: ['#ffb000', '#ffe27a'], landmark: 'jar' },
-  { id: 'soda', name: 'Soda', sign: 'Soda Pop', start: 1260, key: '#ff5fa0', liquid: '#ff8fc4', alpha: 0.42, bar: ['#ff3f8a', '#ff9ccc'], landmark: 'can' },
-  { id: 'juice', name: 'Juice', sign: 'Orange Juice', start: 1720, key: '#ff951a', liquid: '#ffb63a', alpha: 0.45, bar: ['#ff7a00', '#ffc04a'], landmark: 'box' },
-  { id: 'lava', name: 'Lava', sign: 'Lava Rush', start: 2300, key: '#ff4a1f', liquid: '#ff5a00', alpha: 0.6, bar: ['#d42a00', '#ff7a1f'], landmark: 'volcano', glow: true },
-  { id: 'gold', name: 'Gold', sign: 'Golden Run', start: 3050, key: '#ffd23a', liquid: '#ffe680', alpha: 0.45, bar: ['#d9a400', '#ffe680'], landmark: 'gold', glow: true },
+// The worlds: each one is a keyboard slide of its own (slidePath.js builds its centreline from
+// `shape`), placed far apart so only one is ever in view. World 1 starts in the hub's north
+// wall; Worlds 2 and 3 start from a small lobby platform at `origin` (with a portal home). A
+// run's distance comes from Slide through `knots` ([log10(1 + Slide), metres], straight lines
+// between them): tuned so the end of World 1 takes about two hours of play, quick at first and
+// slower toward the end. Reaching a world's end flies the tube through its portal into the
+// next world (unlocking it). `sections`: start (m), top bar, arch, key/liquid colours, landmark
+// kind (slideWorld.js) and the first-reach reward (state.grant shape). `rings`: Slide ring
+// value multiplier; `winsPerM`: Wins per metre before multipliers.
+export const WORLDS = [
+  {
+    id: 1,
+    title: 'WORLD 1',
+    name: 'Sugar Rush',
+    shape: 'wiggle',
+    length: 4200,
+    origin: { x: 0, y: 0, z: -36.5 }, // the hub's north wall (HUB.minZ - 0.5)
+    flat: 60, // m straight and level out of the start (the hub's terrace cut)
+    theme: 'meadow',
+    winsPerM: 1 / 18,
+    rings: 1,
+    // Fitted with an economy sim (train, ride every ~45 s, buy the next tube / trail / egg,
+    // rebirth when allowed). A strong player (~9 training gains a second with taps and bubbles):
+    // Slime 1 min, Chocolate 2, Milk 5, Honey 7, Soda 13, Juice 17, Lava 48, Gold 74, the end
+    // ~2.2 h; a relaxed one (~6.5 a second) ~3 h, a frantic one (~12) ~2 h. Distance milestones
+    // (MILESTONES) and section rewards fill the longer stretches.
+    knots: [[0, 40], [2.4, 140], [3.25, 330], [3.95, 580], [4.55, 880], [5.2, 1260], [6, 1720], [6.85, 2300], [7.85, 3050], [8.95, 4160]],
+    milestones: 1, // milestone Wins multiplier
+    sections: [
+      { id: 'water', name: 'Water', sign: 'Splash Water', start: 0, key: '#2f7bff', liquid: '#4fc4ff', alpha: 0.38, bar: ['#2f8cff', '#7fd0ff'], landmark: 'ball' },
+      { id: 'slime', name: 'Slime', sign: 'Toxic Slime', start: 140, key: '#5fe21c', liquid: '#8cff2e', alpha: 0.42, bar: ['#3fd21a', '#a6ff5a'], landmark: 'barrel', reward: { type: 'wins', n: 60 } },
+      { id: 'chocolate', name: 'Chocolate', sign: 'Chocolate', start: 330, key: '#b5713b', liquid: '#6e3a1a', alpha: 0.55, bar: ['#6e3a1a', '#b5713b'], landmark: 'bar', reward: { type: 'bundle', items: [{ type: 'wins', n: 150 }, { type: 'egg', egg: 'common' }] } },
+      { id: 'milk', name: 'Milk', sign: 'Milk', start: 580, key: '#9aa6ff', liquid: '#fbf8ff', alpha: 0.3, bar: ['#aab4ee', '#eef0ff'], landmark: 'carton', reward: { type: 'wins', n: 450 } },
+      { id: 'honey', name: 'Honey', sign: 'Honey', start: 880, key: '#ffc61a', liquid: '#ffae00', alpha: 0.5, bar: ['#ffb000', '#ffe27a'], landmark: 'jar', reward: { type: 'bundle', items: [{ type: 'wins', n: 1200 }, { type: 'egg', egg: 'uncommon' }] } },
+      { id: 'soda', name: 'Soda', sign: 'Soda Pop', start: 1260, key: '#ff5fa0', liquid: '#ff8fc4', alpha: 0.42, bar: ['#ff3f8a', '#ff9ccc'], landmark: 'can', reward: { type: 'wins', n: 3500 } },
+      { id: 'juice', name: 'Juice', sign: 'Orange Juice', start: 1720, key: '#ff951a', liquid: '#ffb63a', alpha: 0.45, bar: ['#ff7a00', '#ffc04a'], landmark: 'box', reward: { type: 'bundle', items: [{ type: 'wins', n: 9000 }, { type: 'egg', egg: 'rare' }] } },
+      { id: 'lava', name: 'Lava', sign: 'Lava Rush', start: 2300, key: '#ff4a1f', liquid: '#ff5a00', alpha: 0.6, bar: ['#d42a00', '#ff7a1f'], landmark: 'volcano', glow: true, reward: { type: 'wins', n: 25000 } },
+      { id: 'gold', name: 'Gold', sign: 'Golden Run', start: 3050, key: '#ffd23a', liquid: '#ffe680', alpha: 0.45, bar: ['#d9a400', '#ffe680'], landmark: 'gold', glow: true, reward: { type: 'bundle', items: [{ type: 'wins', n: 60000 }, { type: 'egg', egg: 'rainbow' }] } },
+    ],
+    // Flying through the end portal for the first time.
+    endReward: { type: 'bundle', items: [{ type: 'wins', n: 150000 }, { type: 'rebirths', n: 1 }] },
+  },
+  {
+    id: 2,
+    title: 'WORLD 2',
+    name: 'Frost Twister',
+    shape: 'spiral', // a steep corkscrew round a giant frosted tower
+    length: 2600,
+    origin: { x: 3600, y: 0, z: 3200 },
+    flat: 34,
+    radius: 74, // m, the spiral's radius
+    theme: 'frost',
+    milestones: 40,
+    winsPerM: 1 / 5,
+    rings: 3,
+    knots: [[8, 60], [8.6, 420], [9, 900], [9.4, 1450], [9.85, 2050], [10.3, 2560]],
+    sections: [
+      { id: 'snowmelt', name: 'Snowmelt', sign: 'Snowmelt', start: 0, key: '#5fb8ff', liquid: '#e8f7ff', alpha: 0.4, bar: ['#5fb8ff', '#dff4ff'], landmark: 'snowman' },
+      { id: 'cocoa', name: 'Cocoa', sign: 'Hot Cocoa', start: 420, key: '#9a5a2e', liquid: '#6e3a1a', alpha: 0.6, bar: ['#6e3a1a', '#c9925c'], landmark: 'mug', reward: { type: 'wins', n: 200000 } },
+      { id: 'mint', name: 'Mint', sign: 'Mint Chip', start: 900, key: '#2fe0a8', liquid: '#b8ffe8', alpha: 0.42, bar: ['#1fc890', '#b8ffe8'], landmark: 'icecream', reward: { type: 'bundle', items: [{ type: 'wins', n: 350000 }, { type: 'egg', egg: 'rainbow' }] } },
+      { id: 'berry', name: 'Berry', sign: 'Frostberry', start: 1450, key: '#ff3f7a', liquid: '#ff8fb0', alpha: 0.45, bar: ['#e8235f', '#ff9cc0'], landmark: 'candycane', reward: { type: 'wins', n: 600000 } },
+      { id: 'aurora', name: 'Aurora', sign: 'Aurora Ice', start: 2050, key: '#7a5cff', liquid: '#9fe8ff', alpha: 0.42, bar: ['#6a3cff', '#7fe8ff'], landmark: 'crystal', glow: true, reward: { type: 'bundle', items: [{ type: 'wins', n: 1000000 }, { type: 'egg', egg: 'rainbow' }] } },
+    ],
+    endReward: { type: 'bundle', items: [{ type: 'wins', n: 2500000 }, { type: 'rebirths', n: 2 }] },
+  },
+  {
+    id: 3,
+    title: 'WORLD 3',
+    name: 'Sandstorm Loops',
+    shape: 'loops', // rolling dunes with loop-the-loops
+    length: 3000,
+    origin: { x: -3600, y: 0, z: 3200 },
+    flat: 34,
+    loops: [[300, 19], [820, 21], [1440, 23], [2100, 24], [2720, 26]], // [m where it starts, radius]
+    theme: 'desert',
+    milestones: 400,
+    winsPerM: 1 / 1.5,
+    rings: 9,
+    knots: [[9.8, 60], [10.3, 500], [10.8, 1100], [11.3, 1750], [11.8, 2400], [12.3, 2960]],
+    sections: [
+      { id: 'dune', name: 'Dunes', sign: 'Dune Dash', start: 0, key: '#ffb43a', liquid: '#ffe08a', alpha: 0.42, bar: ['#ff9a1a', '#ffe08a'], landmark: 'pyramid' },
+      { id: 'cactus', name: 'Cactus', sign: 'Cactus Cooler', start: 500, key: '#4fd64a', liquid: '#a6ff7a', alpha: 0.45, bar: ['#2fb82a', '#a6ff7a'], landmark: 'cactus', reward: { type: 'wins', n: 4000000 } },
+      { id: 'sunset', name: 'Sunset', sign: 'Sunset Soda', start: 1100, key: '#ff6a3a', liquid: '#ff9a5a', alpha: 0.45, bar: ['#ff4a1a', '#ffb07a'], landmark: 'sun', reward: { type: 'bundle', items: [{ type: 'wins', n: 7000000 }, { type: 'egg', egg: 'rainbow' }] } },
+      { id: 'oasis', name: 'Oasis', sign: 'Oasis Splash', start: 1750, key: '#1fb8ff', liquid: '#5fd8ff', alpha: 0.4, bar: ['#1f8cff', '#7fe0ff'], landmark: 'palm', reward: { type: 'wins', n: 12000000 } },
+      { id: 'scorch', name: 'Scorch', sign: 'Scorch Zone', start: 2400, key: '#ff3a1f', liquid: '#ff7a00', alpha: 0.6, bar: ['#c81e00', '#ffb21c'], landmark: 'obelisk', glow: true, reward: { type: 'bundle', items: [{ type: 'wins', n: 20000000 }, { type: 'egg', egg: 'rainbow' }] } },
+    ],
+    endReward: { type: 'bundle', items: [{ type: 'wins', n: 50000000 }, { type: 'rebirths', n: 3 }] },
+  },
 ]
+// World 1's sections (the hub's training HUD, older code).
+export const SLIDE_SECTIONS = WORLDS[0].sections
+
+// First time a run gets past every `every` m (away from a section start): wins = k * (m / 100)^pow
+// x the world's `milestones`, and an egg every `eggEvery` milestones.
+export const MILESTONES = { every: 250, k: 20, pow: 1.9, eggEvery: 4 }
+
+// Boost pads: glowing chevrons on the slide. Riding over one surges the tube forward (time runs
+// `surge` x faster for `time` s) and adds `wins` to the run's Wins multiplier, so steering pays.
+// Later sections put them up the walls and in the curves (harder to hit).
+export const BOOST = { every: 70, surge: 1.45, time: 0.7, wins: 0.1, maxBonus: 1.5 }
+
+// The first-join cutscene (intro.js): who rides with the player and how long each shot is (s).
+export const INTRO = {
+  riders: [
+    { name: 'TubeTitan', tube: 'unicorn', trail: 'galaxy' },
+    { name: 'SplashQueen', tube: 'duck', trail: 'bubblegum' },
+    { name: 'KeyClacker', tube: 'shark', trail: 'lime' },
+    { name: 'SlideyMcSlide', tube: 'donut', trail: 'blueRaspberry' },
+  ],
+  hub: 4.5, // the fly-over before the launch
+  ride: 13, // World 1, top to the portal
+  world2: 7.5,
+  world3: 7.5,
+  home: 4,
+}
 
 // Training slides (north wall, west to east). `rebirths`: needed to use it; `price`: Wins to buy.
 export const SLIDES = [
@@ -441,6 +536,11 @@ export const SLIDES = [
   { id: 'pink', mult: 20, rebirths: 6, color: '#f43fe0', water: '#8ee7ff' },
   { id: 'golden', mult: 25, price: 25000, color: '#ffc21c', water: '#ffe680', name: 'GOLDEN SLIDE', crown: true },
   { id: 'admin', mult: 100, price: 90000, color: '#e81b2a', water: '#ff3a52', name: 'ADMIN', arch: true },
+  // World slides, in that world's lobby: the free one opens with the world, the other is bought.
+  { id: 'frost', mult: 250, world: 2, color: '#5fc8ff', water: '#dff6ff', name: 'FROST SLIDE', side: -1 },
+  { id: 'aurora', mult: 700, world: 2, price: 2500000, color: '#7a5cff', water: '#9fe8ff', name: 'AURORA SLIDE', side: 1, crown: true },
+  { id: 'dune', mult: 2500, world: 3, color: '#ffb43a', water: '#ffe08a', name: 'DUNE SLIDE', side: -1 },
+  { id: 'mirage', mult: 8000, world: 3, price: 60000000, color: '#ff5a1f', water: '#ffc07a', name: 'MIRAGE SLIDE', side: 1, crown: true },
 ]
 
 // Tubes: the equipped one adds `slide` per training gain. Kinds are model recipes (models.js).
@@ -639,7 +739,9 @@ export const AUDIO = {
   latencyTouch: 0.07,
   lead: 0.02,
   reverb: { seconds: 1.6, preDelay: 0.012, early: [[17, 0.45], [29, 0.3], [43, 0.22], [67, 0.16], [91, 0.1]], decay: 1.2, tail: 0.16, darken: 1.6, send: 0.8 },
-  music: { bpm: 112, lookahead: 0.12, tick: 0.025 },
+  // lookahead: s of notes queued ahead of the clock, so a busy frame (a world being built,
+  // key chunks at top speed) never leaves the music with a gap.
+  music: { bpm: 112, lookahead: 0.3, tick: 0.025 },
   ambience: { birdsEvery: [4, 11], gullEvery: [14, 30], jetsNear: 18, portalNear: 14 },
 }
 

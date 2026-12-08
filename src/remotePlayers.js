@@ -4,7 +4,8 @@
 // so ids are looked up in the local catalogs and the look is filtered before it loads anything.
 import { CanvasTexture, Group, Matrix4, Sprite, SpriteMaterial, SRGBColorSpace, Vector3 } from 'three'
 import { COARSE_POINTER, LANE, NET, PETS } from './config.js'
-import { frameAt, makeFrame, profile, surfacePoint } from './slidePath.js'
+import { makeFrame, pathFor, profile } from './slidePath.js'
+import { WORLDS } from './config.js'
 import { net } from './net.js'
 import { chatBubble, getEquippedAvatar, getOutfitKey, getProportions, onChat, sdk } from './bloxity.js'
 import { buildDefaultCharacter } from './avatar/character.js'
@@ -86,6 +87,13 @@ const basis = new Matrix4()
 // A rider is placed on the track itself (not between two world points, which would cut the bends):
 // it keeps sliding at its speed between updates and eases onto what the server last said.
 function ride(r, p, dt, now) {
+  // Which world's slide (the roster's `world`, 0 = World 1); an unknown one falls back to World 1.
+  const wi = Number.isInteger(p.world) && p.world >= 0 && p.world < WORLDS.length ? p.world : 0
+  const { frameAt, surfacePoint } = pathFor(wi)
+  if (wi !== r.rideWorld) {
+    r.rideWorld = wi
+    r.s = null
+  }
   if (p.run !== r.runSample) {
     r.runSample = p.run
     r.at = now
@@ -277,11 +285,12 @@ export function createRemotePlayers(scene) {
   return {
     count: () => players.size,
     // Everyone riding right now, near or not (the section bar).
-    riders() {
+    // The others riding world wi's slide (for its section bar).
+    riders(wi = 0) {
       const list = []
       if (net.connected) {
         net.room?.state?.players?.forEach?.((p, id) => {
-          if (p.mode === 2 && id !== net.room.sessionId) list.push({ id, s: p.run, name: p.username })
+          if (p.mode === 2 && (p.world ?? 0) === wi && id !== net.room.sessionId) list.push({ id, s: p.run, name: p.username })
         })
       }
       return list
