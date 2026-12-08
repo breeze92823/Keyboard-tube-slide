@@ -44,7 +44,12 @@ try {
 } catch {
   // Storage blocked: unmuted.
 }
-const level = () => (muted ? 0 : volume * volume) // perceptual: the slider feels even
+let adMuted = false
+export function setAdMuted(on) {
+  adMuted = !!on
+  applyLevel()
+}
+const level = () => (muted || adMuted ? 0 : volume * volume) // perceptual: the slider feels even
 function applyLevel(t = 0.05) {
   if (A.master) A.master.gain.setTargetAtTime(level(), A.ctx.currentTime, t)
 }

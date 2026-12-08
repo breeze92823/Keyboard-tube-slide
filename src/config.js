@@ -11,6 +11,16 @@ export const DEV_MODE = import.meta.env.VITE_DEV_MODE === 'true'
 // Dev builds talk to a local server (override with VITE_SERVER_URL_DEV); production resolves the
 // endpoint through the Bloxity matchmaker. Without a server the game plays on the browser save.
 export const SERVER_URL = import.meta.env.DEV ? import.meta.env.VITE_SERVER_URL_DEV || 'ws://localhost:2567' : ''
+// Boxity leaderboards (the server reports the scores, backend reporting.ts; same ids there).
+// The first declaration creates a board: ids and settings are permanent.
+export const LEADERBOARDS = [
+  { id: 'slide', label: 'Slide', format: 'compact' },
+  { id: 'wins', label: 'Wins Earned', format: 'compact' },
+  { id: 'rebirths', label: 'Rebirths' },
+  { id: 'distance', label: 'Best Run (m)', format: 'compact' },
+  { id: 'playtime', label: 'Playtime', format: 'time' },
+]
+
 export const NET = {
   saveEvery: 5, // s: progress is sent at most this often (and when the tab hides or closes)
   retry: 2, // s before the first reconnect; doubles after each failed join...
@@ -20,6 +30,7 @@ export const NET = {
   drawMax: 20, // other players drawn at once (nearest first)...
   drawMaxTouch: 8, // ...and on phones / tablets
   drawDistance: 220, // m from the camera
+  rideDrawDistance: 700, // riders are seen further down the slide
   friendsMax: 10, // other players in the room counted for the Friend Boost
   requestTimeout: 6, // s a daily claim waits for the server's answer
   localSave: 'tube-slide.save.v1', // the browser save (guests / no server)
@@ -191,6 +202,8 @@ export const CAMERA = {
 // SDK setting keys this game listens for; registering a listener makes the control
 // appear in the portal's settings menu.
 export const SETTINGS = {
+  master_volume: { def: '80', type: 'number', min: 0, max: 100 },
+  music_volume: { def: '80', type: 'number', min: 0, max: 100 },
   graphics_quality: { def: DEFAULT_GRAPHICS, type: 'enum', values: ['Low', 'Medium', 'High', 'Ultra'] },
   camera_sensitivity: { def: '1', type: 'number', min: 0.1, max: 5 },
   show_fps: { def: 'false', type: 'bool' },
@@ -629,3 +642,6 @@ export const AUDIO = {
   music: { bpm: 112, lookahead: 0.12, tick: 0.025 },
   ambience: { birdsEvery: [4, 11], gullEvery: [14, 30], jetsNear: 18, portalNear: 14 },
 }
+
+// Rewarded ad in the Shop (Boxity plays it): at least this many Wins, more for rich players.
+export const AD_REWARD_WINS = 500

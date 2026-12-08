@@ -1,11 +1,14 @@
 import './windows.css'
-import { CRATE_TUBES, DAILY, EGGS, GAME_SETTINGS, GIFTS, PASS, PET_INVENTORY, PETS, RARITY, RARITY_COLORS, SHOP, TRAILS, TUBE_CRATES, TUBES } from './config.js'
+import { CRATE_TUBES, DAILY, EGGS, GAME_SETTINGS, GIFTS, PASS, PET_INVENTORY, PETS, RARITY, RARITY_COLORS, SHOP, TRAILS, TUBE_CRATES, TUBES, AD_REWARD_WINS } from './config.js'
 import { createWindow, replay } from './uiWindow.js'
+import { adsAvailable, showRewarded } from './bloxity.js'
+import { verifyAdReward } from './net.js'
 import { ICONS } from './hudIcons.js'
 import {
   S, buyPack, buyPass, buyPetSlot, buyTrail, claimAllGifts, claimDaily, claimGift, claimPass, dailySkipCost, dailyView, deletePet, equipBest,
   equipTrail, equipTube, giftLeft, giftReady, giftSkipCost, nextSlotPrice, on, openCrate, passReward, passTier, petRarity, petSlots, rebirth,
   rebirthLevel, rebirthMult, rebirthSkipCost, setSetting, skipDaily, skipRebirth, toggleEquip, equippedPets, tubeSlide,
+  grant, scaledWins,
   crateTubeDef,
 } from './state.js'
 import { clock, mult, short } from './format.js'
@@ -23,6 +26,23 @@ const wins = {}
 let settingsHooks = {}
 export function setSettingsHooks(h) {
   settingsHooks = h
+}
+
+// Rewarded ad (Boxity plays it): Wins only once it was watched and the server checked its token.
+const adReward = () => scaledWins(AD_REWARD_WINS)
+let watching = false
+async function watchAd(button) {
+  if (watching) return
+  watching = true
+  try {
+    const res = await showRewarded('free-wins')
+    const ok = res.status === 'completed' && (res.rewardToken ? (await verifyAdReward(res.rewardToken))?.ok : false)
+    if (!ok) return denied(button, 'No reward this time, try again later')
+    const out = grant({ type: 'wins', n: adReward() })
+    bought(button, null, out.text.join(' '))
+  } finally {
+    watching = false
+  }
 }
 
 // --- Shared bits ------------------------------------------------------------------------------
@@ -98,7 +118,11 @@ const DEFS = {
     title: 'Shop',
     icon: () => ICONS.shop,
     render(body) {
-      body.innerHTML = `<div class="ws-scroll">
+      const ad = adsAvailable()
+        ? `<div class="ws-head ot">Free Reward <small>watch a short ad</small></div>
+        <button type="button" class="rb-btn green ws-ad" data-act="ad"><span class="ot">WATCH AD: +${short(adReward())} Wins</span></button>`
+        : ''
+      body.innerHTML = `<div class="ws-scroll">${ad}
         <div class="ws-head ot">Tube Crates <small>Crate Tubes add % of your best tube!</small></div>
         <div class="ws-grid g3">${TUBE_CRATES.map((c) => `<div class="sc-card crate" style="--cc:${c.color}">
             <div class="sc-name ot">${c.name}</div>
@@ -119,6 +143,7 @@ const DEFS = {
       </div><div class="crate-reveal" hidden></div>`
     },
     click(b, win) {
+      if (b.dataset.act === 'ad') return watchAd(b)
       if (b.dataset.crate) {
         const crate = TUBE_CRATES.find((c) => c.id === b.dataset.crate)
         const res = openCrate(crate.id)

@@ -124,6 +124,16 @@ export function petMultiplier() {
   for (const p of equippedPets()) m += (PETS[p.id]?.mult ?? 1) - 1
   return m
 }
+// Boxity event knobs (the server relays them, net.js): reward multipliers and movement.
+export const knobs = { winsMultiplier: 1, slideMultiplier: 1, xpMultiplier: 1, moveSpeed: 1, jumpPower: 1 }
+const KNOB_RANGE = { winsMultiplier: [1, 3], slideMultiplier: [1, 3], xpMultiplier: [1, 3], moveSpeed: [0.8, 1.4], jumpPower: [0.8, 1.4] }
+export function setKnobs(values) {
+  for (const [k, [min, max]] of Object.entries(KNOB_RANGE)) {
+    const v = Number(values?.[k])
+    knobs[k] = Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : 1
+  }
+  emit('knobs', knobs)
+}
 export let friends = 0
 export function setFriends(n) {
   if (n === friends) return
@@ -134,9 +144,9 @@ export const friendBoost = () => friends * ECON.friendBoost
 export const rebirthMult = (r = S.rebirths) => 1 + r * ECON.rebirthBonus
 // Everything that scales slide gains (the "x4 Multiplier" on the HUD, before the pad).
 export function slideMultiplier() {
-  return (1 + (S.level - 1) * ECON.levelBonus) * rebirthMult() * petMultiplier() * (S.passes.x2slide ? 2 : 1) * (1 + friendBoost())
+  return (1 + (S.level - 1) * ECON.levelBonus) * rebirthMult() * petMultiplier() * (S.passes.x2slide ? 2 : 1) * (1 + friendBoost()) * knobs.slideMultiplier
 }
-export const winsMultiplier = () => (S.passes.x2wins ? 2 : 1) * (1 + S.rebirths * ECON.rebirthWins) * trailDef().wins * (1 + friendBoost())
+export const winsMultiplier = () => (S.passes.x2wins ? 2 : 1) * (1 + S.rebirths * ECON.rebirthWins) * trailDef().wins * (1 + friendBoost()) * knobs.winsMultiplier
 export const gainPerTick = (padMult) => Math.max(1, Math.round(tubeSlide() * padMult * slideMultiplier()))
 
 // --- Currency ------------------------------------------------------------------------------
@@ -164,6 +174,7 @@ export function addSlide(n, xp = 0) {
 // --- Level xp ------------------------------------------------------------------------------
 export const xpNeed = (level = S.level) => Math.round(ECON.xpBase * Math.pow(level, ECON.xpPow))
 export function addXp(n) {
+  n *= knobs.xpMultiplier
   S.xp += n
   S.passXp += n * PASS.xpPerTick
   let ups = 0
@@ -385,8 +396,9 @@ export function buyPetSlot() {
 export const TRAIL_DUP_WINS = 2500
 export function grant(r, out = { pets: [], text: [] }) {
   if (r.type === 'wins') {
-    addWins(r.n)
-    out.text.push(`+${fmt(r.n)} Wins`)
+    const n = r.n * knobs.winsMultiplier
+    addWins(n)
+    out.text.push(`+${fmt(n)} Wins`)
   } else if (r.type === 'slide') {
     addSlide(r.n)
     out.text.push(`+${fmt(r.n)} Slide`)

@@ -7,14 +7,39 @@ on:
   push:
     branches: [main, dev]
   workflow_dispatch:
+    inputs:
+      target: { type: choice, options: [staging, prod], default: staging }
 
 concurrency:
-  group: deploy-${{ github.ref_name }}
+  group: deploy-${{ github.ref_name }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  # prod always; staging too once the secret LEGION_DEPLOY_TOKEN_STAGE exists (token from
+  # hosting.stage.bloxity.io). A manual run deploys only the chosen target.
+  targets:
     runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.t.outputs.list }}
+    steps:
+      - id: t
+        env:
+          HAS_STAGE_TOKEN: ${{ secrets.LEGION_DEPLOY_TOKEN_STAGE != '' }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo 'list=["${{ inputs.target }}"]' >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_STAGE_TOKEN" = "true" ]; then echo 'list=["prod","staging"]' >> "$GITHUB_OUTPUT"
+          else echo 'list=["prod"]' >> "$GITHUB_OUTPUT"; fi
+
+  deploy:
+    needs: targets
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # staging can never take prod down with it
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.list) }}
+    env:
+      TARGET_TOKEN: ${{ matrix.target == 'staging' && secrets.LEGION_DEPLOY_TOKEN_STAGE || matrix.target == 'prod' && secrets.LEGION_DEPLOY_TOKEN || '' }}
+      API_URL: ${{ matrix.target == 'staging' && 'https://api.stage.bloxity.io' || 'https://api.bloxity.io' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -41,12 +66,12 @@ jobs:
             exit 1
           fi
           if [ -z "${DEPLOY_TOKEN}" ]; then
-            echo "::error::LEGION_DEPLOY_TOKEN is not set (Settings > Secrets and variables > Actions > Secrets)."
+            echo "::error::The deploy token for this target is not set (LEGION_DEPLOY_TOKEN / LEGION_DEPLOY_TOKEN_STAGE) (Settings > Secrets and variables > Actions > Secrets)."
             exit 1
           fi
         env:
           GAME_ID: ${{ vars.LEGION_GAME_ID || secrets.LEGION_GAME_ID }}
-          DEPLOY_TOKEN: ${{ secrets.LEGION_DEPLOY_TOKEN }}
+          DEPLOY_TOKEN: ${{ matrix.target == 'staging' && secrets.LEGION_DEPLOY_TOKEN_STAGE || matrix.target == 'prod' && secrets.LEGION_DEPLOY_TOKEN || '' }}
 
       - name: Build
         # VITE_DEV_MODE is deliberately unset so deployed builds use the real Bloxity SDK/CDN.
@@ -65,8 +90,8 @@ jobs:
       - name: Upload to Bloxity
         run: |
           curl -sS -f -X POST \
-            "https://api.bloxity.io/v1/hosting/games/${{ vars.LEGION_GAME_ID || secrets.LEGION_GAME_ID }}/frontend?channel=${{ steps.channel.outputs.channel }}&version=${{ github.sha }}" \
-            -H "Authorization: Bearer ${{ secrets.LEGION_DEPLOY_TOKEN }}" \
+            "${API_URL}/v1/hosting/games/${{ vars.LEGION_GAME_ID || secrets.LEGION_GAME_ID }}/frontend?channel=${{ steps.channel.outputs.channel }}&version=${{ github.sha }}" \
+            -H "Authorization: Bearer ${TARGET_TOKEN}" \
             -H "Content-Type: application/zip" \
             --data-binary @build.zip \
             -w "\nHTTP status: %{http_code}\n"

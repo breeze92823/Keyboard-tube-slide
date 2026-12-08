@@ -1,5 +1,5 @@
 import { ACESFilmicToneMapping, Clock, Group, PCFSoftShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three'
-import { CAMERA, ECON, graphicsPreset, RENDER, AREAS } from './config.js'
+import { AUDIO, CAMERA, ECON, graphicsPreset, RENDER, AREAS } from './config.js'
 import * as bloxity from './bloxity.js'
 import { install as installInput, onAnyKey, onKey } from './input.js'
 import { installTouch } from './touch.js'
@@ -10,8 +10,11 @@ import { bodyCount, initPhysics, stepPhysics } from './physics.js'
 import { createLighting } from './lighting.js'
 import { createPostFx } from './postfx.js'
 import { setNeonBloom } from './propkit.js'
-import { buildDefaultCharacter, loadBaseCharacter } from './avatar/character.js'
-import { applyProportions, attachEquippedAccessories } from './avatar/loader.js'
+import { buildDefaultCharacter } from './avatar/character.js'
+import { followBones } from './avatar/loader.js'
+import { buildLook } from './avatar/look.js'
+import { createEmotePlayer, loadEmotes } from './avatar/emotes.js'
+import { inputState } from './input.js'
 import { disposeAnimator, makeAnimator } from './avatar/animator.js'
 import { buildHub, surfaceAt } from './hub.js'
 import { buildTraining } from './training.js'
@@ -29,7 +32,7 @@ import { anyWindowOpen, closeTopWindow } from './uiWindow.js'
 import { setCamera, toScreen, updateInteract } from './interact.js'
 import { createTrainUi } from './trainUi.js'
 import { hatching } from './hatch.js'
-import { installAudio, sfx, setFxLevel, setMusicLevel, updateAudio } from './audio/index.js'
+import { installAudio, sfx, setAdMuted, setFxLevel, setMusicLevel, setVolume, updateAudio } from './audio/index.js'
 import { S, addSlide, equippedPets, gainPerTick, on, slideUnlocked, tickPlaytime } from './state.js'
 import { initNet, net, setPresence } from './net.js'
 import { createRemotePlayers, myLook } from './remotePlayers.js'
@@ -48,8 +51,19 @@ let renderer = null
 let postfx = null
 let quality = null
 
+// Boxity's volume sliders ("80" = this game's own mix); the Settings window's switches on top.
+let musicScale = 1
+function applyAudio() {
+  setMusicLevel(S.settings.music !== false ? Math.min(1, 0.7 * musicScale) : 0)
+  setFxLevel(S.settings.sfx !== false ? 0.85 : 0)
+}
+
 function applySetting(key, value) {
-  if (key === 'camera_sensitivity') setCameraSensitivity(value)
+  if (key === 'master_volume') setVolume((AUDIO.volume * value) / 80)
+  else if (key === 'music_volume') {
+    musicScale = value / 80
+    applyAudio()
+  } else if (key === 'camera_sensitivity') setCameraSensitivity(value)
   else if (key === 'fullscreen') bloxity.requestFullscreen(value)
   else if (key === 'graphics_quality' && renderer) {
     quality = value
@@ -118,6 +132,8 @@ const playerGroup = new Group()
 scene.add(playerGroup)
 const avatarHolder = new Group()
 playerGroup.add(avatarHolder)
+const emotes = createEmotePlayer()
+let worn = null
 lane.attach(playerGroup, camera) // the slide run poses the rider and drives the camera
 let avatar = null
 let animator = null
@@ -130,19 +146,20 @@ function setAvatar(next) {
   avatar = next
   avatarHolder.add(avatar)
   animator = makeAnimator(avatar)
+  emotes.stop()
+  emotes.setRoot(avatar)
 }
 setAvatar(buildDefaultCharacter())
 
 async function loadAvatar() {
   const mine = ++generation
   try {
-    const group = await loadBaseCharacter()
-    if (mine !== generation) return
-    const equipped = bloxity.authState.user ? bloxity.getEquippedAvatar() : null
-    await attachEquippedAccessories(group, equipped, { skinTextureUrl: bloxity.getSkinTextureUrl() })
-    if (mine !== generation) return
-    applyProportions(group, bloxity.authState.user ? bloxity.getProportions() : null)
-    setAvatar(group)
+    const look = bloxity.sdk() ? { equipped: bloxity.getEquippedAvatar(), proportions: bloxity.getProportions(), outfitKey: bloxity.getOutfitKey() } : null
+    const built = await buildLook(look)
+    if (mine !== generation) return built.dispose()
+    setAvatar(built.root)
+    worn?.dispose()
+    worn = built
   } finally {
     if (mine === generation) avatarReady = true
   }
@@ -156,8 +173,34 @@ bloxity.subscribeAuth((s) => {
   }
 })
 bloxity.onAvatarChanged(loadAvatar)
-bloxity.onProportionsChanged(() => applyProportions(avatar, bloxity.getProportions()))
+bloxity.onProportionsChanged(() => worn?.setProportions(bloxity.getProportions()))
 bloxity.onRespawnRequest(respawn)
+
+// --- Boxity platform features -------------------------------------------------------------
+// Emotes: picked in the portal's wheel, played here and relayed to the others (presence).
+let emote = ''
+let emoteSeq = 0
+bloxity.onEmote((id) => {
+  emote = id && !lane.isRunning() ? `${id}#${++emoteSeq}` : ''
+  emotes.play(emote && id)
+})
+loadEmotes()
+bloxity.onChat((message) => message.isLocalPlayer && bloxity.chatBubble(playerGroup, message, 2.6))
+bloxity.onBadge(() => sfx.rebirth())
+// Ad breaks (Boxity starts them): the game stands still and silent underneath.
+let adBreak = false
+bloxity.onAdBreak((running) => {
+  adBreak = running
+  setAdMuted(running)
+})
+// Which screen is up, so Boxity can place its banners round it.
+let screen = ''
+function reportScreen() {
+  const next = anyWindowOpen() ? 'panel' : lane.isRunning() && lane.run.phase === 'done' ? 'results' : 'gameplay'
+  if (next === screen) return
+  screen = next
+  bloxity.adScreen(next)
+}
 
 const followers = createFollowers(scene, playerGroup)
 buildHud()
@@ -165,16 +208,15 @@ const goldenKey = createGoldenKey(scene, showBanner)
 
 // --- Settings + audio levels ---------------------------------------------------------------
 // Settings > Music / Sound Effects switch the buses on and off (saved with the progress).
-const applyAudio = () => {
-  setMusicLevel(S.settings.music !== false ? 0.7 : 0)
-  setFxLevel(S.settings.sfx !== false ? 0.85 : 0)
-}
 applyAudio()
 on('settings', applyAudio)
 setSettingsHooks({
   apply: applyAudio,
   quality: () => quality ?? bloxity.settings.graphics_quality,
-  setQuality: (q) => applySetting('graphics_quality', q),
+  setQuality: (q) => {
+    applySetting('graphics_quality', q)
+    bloxity.saveSetting('graphics_quality', q) // the portal menu shows the same choice
+  },
   respawn: () => !lane.isRunning() && respawn(),
 })
 
@@ -295,6 +337,10 @@ function updateTraining(dt) {
 const others = createRemotePlayers(scene)
 const forward = new Vector3()
 const cm = (v) => Math.round(v * 100) / 100
+const slidePose = () => {
+  const at = lane.track()
+  return at ? { run: cm(at.run), lane: cm(at.lane), lift: cm(at.lift) } : null
+}
 setPresence(() => {
   const p = player.renderPosition
   const running = lane.isRunning()
@@ -308,9 +354,11 @@ setPresence(() => {
       yaw: cm(Math.atan2(forward.x, forward.z)),
       speed: cm(running ? lane.speed() : Math.hypot(player.velocity.x, player.velocity.z)),
       mode: running ? 2 : pad ? 1 : 0,
+      ...slidePose(),
     },
     loadout: { tube: S.tube, trail: S.trail, pets: equippedPets().map((pet) => pet.id) },
     avatar: myLook(),
+    emote,
   }
 })
 
@@ -325,6 +373,7 @@ const audioState = { camera, player: { x: 0, y: 0, z: 0, vy: 0, grounded: true, 
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1)
   const t = clock.elapsedTime
+  if (adBreak) return
   const running = lane.isRunning()
 
   stepPhysics(dt)
@@ -340,6 +389,14 @@ renderer.setAnimationLoop(() => {
   avatarHolder.rotation.x += ((running ? -0.35 : 0) - avatarHolder.rotation.x) * Math.min(1, dt * 8)
   avatarHolder.position.y = pad ? Math.abs(Math.sin(t * 7)) * 0.12 : 0
   animator?.update(dt, { grounded: running ? true : player.grounded, speed: sitting ? 0 : speed, verticalVelocity: running ? 0 : player.velocity.y, turn: 0 })
+  // An emote ends as soon as the player does something else.
+  if (emote && (running || pad || !player.grounded || inputState.move.x || inputState.move.z || !emotes.playing())) {
+    emote = ''
+    emotes.stop()
+  }
+  emotes.update(dt)
+  followBones(avatar)
+  reportScreen()
 
   updateTraining(dt)
   updateCamera(camera, dt)
@@ -351,6 +408,7 @@ renderer.setAnimationLoop(() => {
   lane.update(dt, t, !busy && !pad)
   followers.update(dt, t, { speed, running, training: !!pad })
   others.update(dt, t, camera.position)
+  if (running) lane.showRivals(others.riders())
   goldenKey.update(dt, t, p.x, p.z, running)
   updateInteract(p.x, p.z, busy || running || eggs.nearEgg())
   lighting.update(dt, playerGroup.position)

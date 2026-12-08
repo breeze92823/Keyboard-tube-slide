@@ -468,7 +468,7 @@ export function buildLane(scene) {
   const hud = document.createElement('div')
   hud.className = 'slide-hud'
   hud.hidden = true
-  hud.innerHTML = `<div class="sb-bar">${SLIDE_SECTIONS.map((s) => `<div class="sb-cell" style="--a:${s.bar[0]};--b:${s.bar[1]}"><span class="ot">${s.name}</span></div>`).join('')}<div class="sb-best" title="Best"></div><div class="sb-me"><img alt=""></div></div><div class="sb-dist ot">0m</div><div class="sb-wins ot">+0 Wins</div>`
+  hud.innerHTML = `<div class="sb-bar">${SLIDE_SECTIONS.map((s) => `<div class="sb-cell" style="--a:${s.bar[0]};--b:${s.bar[1]}"><span class="ot">${s.name}</span></div>`).join('')}<div class="sb-best" title="Best"></div><div class="sb-rivals"></div><div class="sb-me"><img alt=""></div></div><div class="sb-dist ot">0m</div><div class="sb-wins ot">+0 Wins</div>`
   document.body.append(hud)
   const barEl = hud.querySelector('.sb-bar')
   const cells = [...hud.querySelectorAll('.sb-cell')]
@@ -495,6 +495,30 @@ export function buildLane(scene) {
     const i = sectionAt(s)
     const a = SLIDE_SECTIONS[i].start
     return ((i + clamp((s - a) / (sectionEnd(i) - a), 0, 1)) / SLIDE_SECTIONS.length) * 100
+  }
+  // The other riders in the room, as named dots on the section bar (they may be far ahead).
+  const rivalsEl = hud.querySelector('.sb-rivals')
+  const dots = new Map() // sessionId -> element
+  function showRivals(list) {
+    const seen = new Set()
+    for (const { id, s, name } of list) {
+      seen.add(id)
+      let dot = dots.get(id)
+      if (!dot) {
+        dot = document.createElement('div')
+        dot.className = 'sb-rival'
+        rivalsEl.append(dot)
+        dots.set(id, dot)
+      }
+      dot.textContent = (name || 'P').slice(0, 1).toUpperCase()
+      dot.title = name
+      dot.style.left = `${barPos(s)}%`
+    }
+    for (const [id, dot] of dots) {
+      if (seen.has(id)) continue
+      dot.remove()
+      dots.delete(id)
+    }
   }
   function popText(html, cls) {
     pop.innerHTML = html
@@ -591,6 +615,7 @@ export function buildLane(scene) {
     run.a = clamp(player.position.x - START.x, -FLOOR, FLOOR)
     run.va = 0
     run.air = null
+    run.lift = 0
     run.paid = 0
     run.combo = 0
     run.row = -1
@@ -683,6 +708,7 @@ export function buildLane(scene) {
       }
     }
 
+    run.lift = lift
     surfacePoint(run.s, run.a, SIT + lift, rp, fr)
     player.position.x = rp.x
     player.position.y = rp.y
@@ -895,6 +921,9 @@ export function buildLane(scene) {
     isRunning: () => run.active,
     run, // (dev: window.__game.lane.run)
     speed: () => (run.active ? run.v : 0),
+    // Where the rider is on the slide (presence), null off a run.
+    track: () => (run.active ? { run: run.s, lane: run.a, lift: run.phase === 'ride' ? run.lift : 0 } : null),
+    showRivals,
     start,
     attach(group, camera) {
       playerGroup = group

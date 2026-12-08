@@ -15,8 +15,8 @@
 // Never throws and never blocks play: without a server the game runs on the browser save.
 import { Client } from '@colyseus/sdk'
 import { DEV_MODE, NET, SERVER_URL } from './config.js'
-import { emit, hydrate, setDailyProvider, setFriends, snapshot } from './state.js'
-import { authState, canResolveServer, getPfp, launchRoomId, locateRoom, resolveServerEndpoint, subscribeAuth, updateRoom } from './bloxity.js'
+import { emit, hydrate, setDailyProvider, setFriends, setKnobs, snapshot } from './state.js'
+import { authState, canResolveServer, getPfp, getToken, launchRoomId, locateRoom, reportPlayer, resolveServerEndpoint, subscribeAuth, updateRoom } from './bloxity.js'
 
 export const net = { room: null, connected: false, hydrated: false, daily: null, leaderboard: null }
 
@@ -45,6 +45,9 @@ function identity() {
   return { userId: String(id), username: String(u.displayName || u.username || u.name || 'Player') }
 }
 const isGuestId = (id) => id.startsWith('guest-')
+// The server trusts only the token it verifies with Boxity (the userId is for a local server).
+const credentials = () => ({ ...identity(), token: getToken(), pfp: getPfp() })
+const identityKey = () => `${identity().userId}${getToken() ? '+token' : ''}`
 
 // --- Browser save (guests, or no server) -------------------------------------------
 export const hasServer = () => !!(SERVER_URL || canResolveServer())
@@ -72,6 +75,7 @@ function localSave() {
 let lastSaved = ''
 let savedAt = 0
 let sentId = ''
+let sentKey = ''
 let loadedId = ''
 let serverOwned = false // this session's progress lives in the server account (it persists there)
 
@@ -83,7 +87,7 @@ function send(type, payload) {
   }
 }
 function serverSave() {
-  if (!net.connected || !net.hydrated || isGuestId(sentId)) return
+  if (!net.connected || !net.hydrated || !serverOwned) return
   const snap = JSON.stringify(snapshot())
   if (snap === lastSaved) return
   lastSaved = snap
@@ -164,6 +168,7 @@ function sendPresence() {
     ['pose', 'pose', now.pose],
     ['loadout', 'loadout', now.loadout],
     ['avatar', 'setAvatar', { avatar: now.avatar }],
+    ['emote', 'emote', { emote: now.emote }],
   ]) {
     const json = JSON.stringify(payload)
     if (json === sentPresence[key]) continue
@@ -196,7 +201,7 @@ function attach(room) {
     keepClock(msg)
     loadedId = sentId
     // A new account takes the current progress along; with no database the browser keeps it.
-    serverOwned = !isGuestId(sentId) && msg?.persist === true
+    serverOwned = msg?.persist === true
     lastSaved = ''
     useServerDaily()
     saveNow()
@@ -221,6 +226,8 @@ function attach(room) {
     net.leaderboard = data
     emit('leaderboard', data)
   })
+  room.onMessage('knobs', setKnobs)
+  room.onMessage('adResult', (r) => waiting.adResult?.(r))
   room.onLeave(() => {
     if (net.room !== room) return
     net.room = null
@@ -229,6 +236,8 @@ function attach(room) {
     net.daily = null
     setDailyProvider(null)
     setFriends(0)
+    setKnobs(null)
+    seen = null
     updateRoom('')
     setTimeout(connect, NET.rejoin * 1000)
   })
@@ -262,7 +271,8 @@ async function connect() {
   try {
     const id = identity()
     sentId = id.userId
-    const options = { ...id, pfp: getPfp(), ...presence?.() } // the others see the newcomer at once
+    sentKey = identityKey()
+    const options = { ...credentials(), ...presence?.() } // the others see the newcomer at once
     const { room, relay } = (await joinLaunchRoom(options)) ?? (await joinAnyRoom(options))
     retryIn = NET.retry
     attach(room)
@@ -276,12 +286,25 @@ async function connect() {
   }
 }
 
+// Asks the server to check a rewarded ad's token with Boxity before the reward is granted.
+export const verifyAdReward = (rewardToken) => request('adReward', { rewardToken }, 'adResult')
+
+// Friend-join toasts: who was already there, then who arrives.
+let seen = null
 // Once a second: the Friend Boost from the roster, and a save if due.
 setInterval(() => {
   let others = 0
-  net.room?.state?.players?.forEach?.((_, id) => {
-    if (id !== net.room.sessionId) others++
+  const players = net.room?.state?.players
+  const first = !seen
+  const now = new Set()
+  players?.forEach?.((p, id) => {
+    if (id === net.room.sessionId) return
+    others++
+    if (!p.username) return
+    now.add(id)
+    if (!seen?.has(id)) reportPlayer(p.username, first)
   })
+  if (players?.size) seen = now
   setFriends(net.connected ? Math.min(NET.friendsMax, others) : 0)
   if (!document.hidden && performance.now() - savedAt >= NET.saveEvery * 1000) saveNow()
 }, 1000)
@@ -297,7 +320,10 @@ export function initNet() {
     if (!s.ready) return
     if (!net.connected) return void connect()
     const id = identity()
-    if (id.userId === sentId) return send('identify', { username: id.username, pfp: getPfp() })
+    if (identityKey() === sentKey) return send('identify', { username: id.username, pfp: getPfp() })
+    sentKey = identityKey()
+    // The same player, now with a token: nothing to switch, the server just verifies it.
+    if (id.userId === sentId) return send('identify', credentials())
     // Save under the OLD identity before switching (auth has already moved on).
     saveNow()
     net.hydrated = false
@@ -308,6 +334,6 @@ export function initNet() {
       hydrate(localLoad())
     }
     sentId = id.userId
-    send('identify', { ...id, pfp: getPfp() })
+    send('identify', credentials())
   })
 }

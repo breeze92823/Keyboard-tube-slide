@@ -65,7 +65,7 @@ export function buildHud() {
         ${p1.map((p) => `<button type="button" class="pack ${p.style} hud-big" data-pack="${p.id}"><img alt="" data-thumb="tube"><span class="pk-val ot">+${short(p.slide)}</span><span class="pk-price ot">${short(p.price)} Wins</span></button>`).join('')}
       </div>
     </div>
-    <div class="hud-friend"><span>${ICONS.friends}</span><span class="ot fb">Friend Boost: +0%</span><button type="button" class="ot" aria-label="Invite friends">+</button></div>
+    <div class="hud-friend"><span>${ICONS.friends}</span><span class="ot fb">Friend Boost: +0%</span></div>
   </div>`)
   document.body.append(root)
   const q = (s) => root.querySelector(s)
@@ -119,7 +119,6 @@ export function buildHud() {
     if (!r) return denied(el.reward, `Next reward in ${clock(rewardLeft())}`)
     claimed(el.reward, `+${short(r.n)} ${r.type === 'wins' ? 'Wins' : 'Slide'}!`, true)
   })
-  q('.hud-friend button').addEventListener('click', () => toast('Play with friends in the same server: +10% each!', 'info'))
 
   // Boxity's toolbar + chat corner: the left column and windows keep clear of it.
   bloxity.onReservedAreas((areas) => {

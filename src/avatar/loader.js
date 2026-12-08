@@ -12,15 +12,19 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import {
   Color,
+  DoubleSide,
   FrontSide,
+  Matrix4,
   MeshStandardMaterial,
   NearestFilter,
   NearestMipmapLinearFilter,
   SRGBColorSpace,
+  Quaternion,
   TextureLoader,
+  Vector3,
 } from 'three'
 import { MATERIAL_PBR, PLAYER_DIMS, PROPORTIONS, RIG, RIG_HEIGHT, clamp } from '../config.js'
-import { AVATAR_SLOTS, assetUrl, composedSkinUrl, describeItem, isEquipped, itemUrls, partUrl, skinUrl } from './cdn.js'
+import { ACCESSORY_SLOTS, AVATAR_SLOTS, accessoryUrls, assetUrl, composedSkinUrl, describeItem, isEquipped, itemUrls, partUrl, skinUrl } from './cdn.js'
 
 const HAT_LIFT = 0.8
 
@@ -161,22 +165,20 @@ async function applyPart(root, slot, id) {
   target.geometry = geometry
 }
 
-async function applyItem(root, slot, id) {
-  const anchor = root.nodes[slot.attach]
-  if (!anchor) return
+// An accessory mesh with its texture, or null when it can't be loaded.
+async function loadItem(id, fallback) {
   const item = await describeItem(id)
-  const fallback = slot.type ? itemUrls(slot, id) : {}
   const urls = {
     mesh: assetUrl(item?.assetPaths?.mesh) || fallback.mesh,
     texture: assetUrl(item?.assetPaths?.texture) || fallback.texture,
   }
-  if (!urls.mesh) return
+  if (!urls.mesh) return null
   let object
   try {
     object = await objLoader.loadAsync(urls.mesh)
   } catch (err) {
     console.warn('[avatarLoader] accessory failed to load', urls.mesh, err)
-    return
+    return null
   }
   let texture = null
   try {
@@ -192,11 +194,74 @@ async function applyItem(root, slot, id) {
       texture ? { map: texture, ...MATERIAL_PBR.PLAYER } : { color: '#cccccc', ...MATERIAL_PBR.PLAYER },
     )
   })
+  return object
+}
+
+async function applyItem(root, slot, id) {
+  const anchor = root.nodes[slot.attach]
+  if (!anchor) return
+  const object = await loadItem(id, itemUrls(slot, id))
+  if (!object) return
   // Hats are authored for the portal rig, whose renderer parents them to the
   // head bone lifted 0.8 up; at the bone origin they sink into the head.
   if (slot.at) object.position.set(...slot.at)
   else if (slot.key === 'hatId') object.position.set(0, HAT_LIFT, 0)
   anchor.add(object)
+}
+
+// Bone transforms in model space at the rest pose. Taken before anything animates or reshapes the
+// rig (the docs: not skeleton.boneInverses, whose leaf binds are 90 degrees off).
+export function captureRest(root) {
+  root.updateMatrixWorld(true)
+  const model = new Matrix4().copy(root.matrixWorld).invert()
+  const rest = {}
+  for (const [name, node] of Object.entries(root.nodes || {})) if (node.isBone) rest[name] = new Matrix4().multiplyMatrices(model, node.matrixWorld)
+  return rest
+}
+
+// neck / chest / waist / hand / shoes and any slot the platform adds later.
+async function applyAccessory(root, rest, slot, id, getUrls) {
+  const object = await loadItem(id, getUrls?.(slot.field, id) ?? accessoryUrls(slot, id))
+  if (!object) return
+  const [x, y, z] = slot.origin
+  const bones = [slot.bone, slot.mirrorBone].filter(Boolean)
+  bones.forEach((name, i) => {
+    const bone = root.nodes[name]
+    if (!bone || !rest[name]) return
+    const local = new Matrix4().copy(rest[name]).invert()
+    if (i === 1 && !slot.mirroredFile) local.multiply(new Matrix4().makeScale(-1, 1, 1))
+    local.multiply(new Matrix4().makeTranslation(x, y, z))
+    const piece = i ? object.clone() : object
+    if (i === 1) piece.traverse((o) => o.isMesh && (o.material = o.material.clone()) && (o.material.side = DoubleSide))
+    piece.matrixAutoUpdate = false
+    if (slot.inheritScale === false) {
+      // Placed each frame by followBones(): a stretched arm must not stretch the glove.
+      root.add(piece)
+      ;(root.userData.followers ??= []).push({ piece, bone, local })
+    } else {
+      piece.matrix.copy(local)
+      bone.add(piece)
+    }
+  })
+}
+
+const toModel = new Matrix4()
+const boneInModel = new Matrix4()
+const at = new Vector3()
+const turn = new Quaternion()
+const size = new Vector3()
+const ONE = new Vector3(1, 1, 1)
+// After the animator, every frame: hand and shoe items follow their bone's position and rotation.
+export function followBones(root) {
+  const list = root?.userData.followers
+  if (!list) return
+  root.updateWorldMatrix(true, true)
+  toModel.copy(root.matrixWorld).invert()
+  for (const f of list) {
+    boneInModel.multiplyMatrices(toModel, f.bone.matrixWorld).decompose(at, turn, size)
+    f.piece.matrix.compose(at, turn, ONE).multiply(f.local)
+    f.piece.matrixWorldNeedsUpdate = true
+  }
 }
 
 // A hat can insist on a head ('-1' = the stock one) because it is modelled
@@ -216,9 +281,10 @@ async function withForcedHead(equipped) {
 // `equipped` is the shape SDK.avatar.getEquipped() returns. `root` is a
 // character from avatar/character.js, whose `nodes` map names every rig node.
 // `signal` (optional AbortSignal) lets a caller cancel a stale load.
-export async function attachEquippedAccessories(root, equipped, { signal, skinTextureUrl } = {}) {
+export async function attachEquippedAccessories(root, equipped, { signal, skinTextureUrl, slots, getUrls } = {}) {
   if (!root || !equipped) return
   try {
+    const rest = captureRest(root)
     ownMaterials(root)
     equipped = await withForcedHead(equipped)
     if (signal?.aborted) return
@@ -226,9 +292,15 @@ export async function attachEquippedAccessories(root, equipped, { signal, skinTe
     if (signal?.aborted) return
     // Slots load in parallel; each one swallows its own failure.
     await Promise.all(
-      AVATAR_SLOTS.filter((slot) => isEquipped(equipped[slot.key])).map((slot) =>
-        slot.kind === 'part' ? applyPart(root, slot, equipped[slot.key]) : applyItem(root, slot, equipped[slot.key]),
-      ),
+      [
+        ...AVATAR_SLOTS.filter((slot) => isEquipped(equipped[slot.key])).map((slot) =>
+          slot.kind === 'part' ? applyPart(root, slot, equipped[slot.key]) : applyItem(root, slot, equipped[slot.key]),
+        ),
+        // Hats, back, hair and masks are above; everything else comes from the platform's slot list.
+        ...(slots ?? ACCESSORY_SLOTS)
+          .filter((slot) => !AVATAR_SLOTS.some((s) => s.key === slot.field) && isEquipped(equipped[slot.field]))
+          .map((slot) => applyAccessory(root, rest, slot, equipped[slot.field], getUrls)),
+      ],
     )
   } catch (err) {
     console.warn('[avatarLoader] equipping avatar failed', err)

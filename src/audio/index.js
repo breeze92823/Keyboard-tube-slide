@@ -4,12 +4,12 @@
 // updateAudio(dt, state) every frame for footsteps, jumps, ambience and the music's
 // intensity, and sfx.<name>() for one-shots. Every button press anywhere gets its
 // click from one capture-phase listener, so menus need no wiring of their own.
-import { A, installAudio as installCore, isMuted, onStart, setDucked, setFxLevel, setMusicLevel, setMuted, setVolume, toggleMuted } from './core.js'
+import { A, installAudio as installCore, isMuted, onStart, setAdMuted, setDucked, setFxLevel, setMusicLevel, setMuted, setVolume, toggleMuted } from './core.js'
 import * as sfx from './sfx.js'
 import { buildAmbience, setSlideLoop, updateAmbience } from './ambience.js'
 import { setMusicIntensity, startMusic } from './music.js'
 
-export { sfx, setVolume, setMuted, isMuted, toggleMuted, setFxLevel, setMusicLevel, setSlideLoop, setMusicIntensity }
+export { sfx, setAdMuted, setVolume, setMuted, isMuted, toggleMuted, setFxLevel, setMusicLevel, setSlideLoop, setMusicIntensity }
 
 function onPress(e) {
   if (e.button > 0) return
